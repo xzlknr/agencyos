@@ -1,36 +1,6 @@
-import './TimeView.css';
-import { Clock3, TimerReset, Square, Plus, Download, FileText, Briefcase, ChevronDown } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import {
-  addDays,
-  byId,
-  filterTimeEntriesForTimesheet,
-  formatCurrency,
-  roundedTimerHours,
-  timeEntryDraftForTimesheetScope,
-  timeEntryImpactPreview,
-  weekStartDate,
-  weeklyTimeCaptureFocus,
-  weeklyTimerStarterQueue,
-  weeklyTimesheetApprovalSnapshot,
-  weeklyTimesheetAudit,
-  weeklyTimesheetByColleague,
-  weeklyTimesheetByCustomer,
-  weeklyTimesheetByProject,
-  weeklyTimesheetCapacity,
-  weeklyTimesheetClientPacket,
-  weeklyTimesheetCoach,
-  weeklyTimesheetDayHealth,
-  weeklyTimesheetDayReviewBriefs,
-  weeklyTimesheetDayStartSuggestions,
-  weeklyTimesheetReview,
-  weeklyTimesheetReviewQueue,
-  weeklyTimesheetValueSummary,
-  weeklyUnloggedTickets,
-  type AppData,
-  type TimeEntry,
-  type TimeEntryDraft,
-} from '../domain';
+import { Clock3, TimerReset } from 'lucide-react';
+import { useState } from 'react';
+import { addDays, byId, filterTimeEntriesForTimesheet, formatCurrency, roundedTimerHours, timeEntryDraftForTimesheetScope, timeEntryImpactPreview, weekStartDate, weeklyTimeCaptureFocus, weeklyTimerStarterQueue, weeklyTimesheetApprovalSnapshot, weeklyTimesheetAudit, weeklyTimesheetByColleague, weeklyTimesheetByCustomer, weeklyTimesheetByProject, weeklyTimesheetCapacity, weeklyTimesheetClientPacket, weeklyTimesheetCoach, weeklyTimesheetDayHealth, weeklyTimesheetDayReviewBriefs, weeklyTimesheetDayStartSuggestions, weeklyTimesheetReview, weeklyTimesheetReviewQueue, weeklyTimesheetValueSummary, weeklyUnloggedTickets, type AppData, type TimeEntry, type TimeEntryDraft } from '../domain';
 import { EmptyState, PanelTitle } from '../App';
 import { colleagueName, customerName, elapsedTimerLabel, projectName, statusClass, ticketTitle, todayPlus } from '../lib/view-helpers';
 import type { ActiveTimer, TimerStartOptions } from './types';

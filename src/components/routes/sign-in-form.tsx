@@ -7,7 +7,7 @@ import { signIn } from "next-auth/react";
 export function SignInForm({ githubEnabled }: Readonly<{ githubEnabled: boolean }>) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") || "/dashboard";
+  const callbackUrl = searchParams.get("callbackUrl") || "/prototype";
   const [email, setEmail] = useState("demo@agencyos.dev");
   const [password, setPassword] = useState("agencyos1");
   const [error, setError] = useState("");
