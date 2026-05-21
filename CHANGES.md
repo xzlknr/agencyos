@@ -9,3 +9,7 @@
 ## Follow-ups
 
 - Replace the temporary Auth.js demo credentials authorize flow with a Prisma user lookup and bcrypt password verification in the repo/data layer loop.
+
+## Bridge strategy
+
+- Front door: `/` → `/sign-in` if anon, `/prototype` if authed. The Vite SPA at `/prototype` is the canonical product surface during the L4–L9 migration; new App Router routes (`/dashboard` etc.) remain as no-op skeletons until each is rebuilt with design tokens from PR #79.
