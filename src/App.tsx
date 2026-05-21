@@ -1,4 +1,5 @@
-import { type DragEvent, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { KanbanBoard } from './views/KanbanBoard';
 import { BriefcaseBusiness, CheckCircle2, CircleDollarSign, Clock3, Download, FolderKanban, Handshake, HeartPulse, LayoutDashboard, Lightbulb, Plus, Search, Sparkles, TicketCheck, TimerReset, UsersRound, X } from 'lucide-react';
 import { TicketsView, TicketCard } from './views/TicketsView';
 import { TimeView, TimerSavePreview, TimeRow } from './views/TimeView';
@@ -10,7 +11,6 @@ import { byId, calculateMetrics, colleagueBillableRatio, colleagueDeliveryLoadPe
 
 type View = 'Dashboard' | 'Projects' | 'Tickets' | 'Time' | 'Reports' | 'Customers' | 'Team';
 type Modal = 'project' | 'ticket' | 'time' | 'customer' | 'colleague' | null;
-type DragTicket = { id: string; status: TicketStatus };
 
 const storageKey = 'agencyos.ops.v1';
 const activeTimerKey = 'agencyos.activeTimer.v1';
@@ -269,6 +269,20 @@ export function App() {
     setData((current) => moveTicketOnBoard(current, ticketId, status, beforeTicketId));
   }
 
+  function reassignTicket(ticketId: string, assigneeId: string) {
+    setData((current) => ({
+      ...current,
+      tickets: current.tickets.map((item) => item.id === ticketId ? { ...item, assigneeId } : item),
+    }));
+  }
+
+  function changeTicketPriority(ticketId: string, priority: TicketPriority) {
+    setData((current) => ({
+      ...current,
+      tickets: current.tickets.map((item) => item.id === ticketId ? { ...item, priority } : item),
+    }));
+  }
+
   function exportCsv(entries = data.timeEntries) {
     const rows = [['Date', 'Customer', 'Project', 'Ticket', 'Person', 'Hours', 'Billable', 'Note'], ...entries.map((entry) => [entry.date, customerName(data, byId(data.projects, entry.projectId)?.customerId ?? ''), projectName(data, entry.projectId), ticketTitle(data, entry.ticketId), colleagueName(data, entry.colleagueId), String(entry.hours), entry.billable ? 'yes' : 'no', entry.note])];
     const csv = rows.map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(',')).join('\n');
@@ -301,7 +315,7 @@ export function App() {
         {activeTimer && <ActiveTimerBar data={data} activeTimer={activeTimer} now={now} onStop={stopTimer} onReview={reviewTimerEntry} onCancel={cancelTimer} />}
 
         {view === 'Dashboard' && <Dashboard data={data} metrics={metrics} onSelectProject={(id) => { setSelectedProjectId(id); setView('Projects'); }} onNewProject={() => setModal('project')} onNewTicket={() => setModal('ticket')} onLogTime={() => setModal('time')} onOpenReports={() => setView('Reports')} />}
-        {view === 'Projects' && (selectedProject ? <ProjectsView data={data} projects={filteredProjects} selectedProject={selectedProject} onSelectProject={setSelectedProjectId} onNewProject={() => setModal('project')} onNewTicket={() => setModal('ticket')} onEditTicket={editTicket} onDeleteTicket={deleteTicket} onLogTime={() => setModal('time')} onEditTime={editTimeEntry} onDeleteTime={deleteTimeEntry} onMoveTicket={moveTicket} onStartTimer={startTimer} activeTimer={activeTimer} /> : <section className="panel"><PanelTitle eyebrow="Projects" title="Portfolio" /><EmptyState title="No projects yet" body="Create the first client project to open the cockpit, tickets, and time workflow." action="Create project" onAction={() => setModal('project')}/></section>)}
+        {view === 'Projects' && (selectedProject ? <ProjectsView data={data} projects={filteredProjects} selectedProject={selectedProject} onSelectProject={setSelectedProjectId} onNewProject={() => setModal('project')} onNewTicket={() => setModal('ticket')} onEditTicket={editTicket} onDeleteTicket={deleteTicket} onLogTime={() => setModal('time')} onEditTime={editTimeEntry} onDeleteTime={deleteTimeEntry} onMoveTicket={moveTicket} onReassignTicket={reassignTicket} onChangeTicketPriority={changeTicketPriority} onStartTimer={startTimer} activeTimer={activeTimer} /> : <section className="panel"><PanelTitle eyebrow="Projects" title="Portfolio" /><EmptyState title="No projects yet" body="Create the first client project to open the cockpit, tickets, and time workflow." action="Create project" onAction={() => setModal('project')}/></section>)}
         {view === 'Tickets' && <TicketsView data={data} tickets={filteredTickets} onMoveTicket={moveTicket} onStartTimer={startTimer} activeTimer={activeTimer} onNew={() => setModal('ticket')} onEdit={editTicket} onDelete={deleteTicket} />}
         {view === 'Time' && <TimeView data={data} activeTimer={activeTimer} now={now} onStartTimer={startTimer} onStopTimer={stopTimer} onReviewTimer={reviewTimerEntry} onCancelTimer={cancelTimer} onNew={openTimeEntryDraft} onQuickLog={quickLogTicket} onEdit={editTimeEntry} onDelete={deleteTimeEntry} onExport={exportCsv} />}
         {view === 'Reports' && <ReportsView data={data} metrics={metrics} onExport={exportCsv} onLogTime={() => setModal('time')} />}
@@ -325,7 +339,7 @@ function Dashboard({ data, metrics, onSelectProject, onNewProject, onNewTicket, 
   return <><section className="hero"><div><p className="eyebrow">MOCO + Trello + Clockify core</p><h2>Run consulting delivery from project cockpit to reports.</h2><p>Track project health, assign ticket work, log billable time, and understand where the agency spends effort.</p></div><div className="heroCard"><TimerReset/><strong>Today’s useful loop</strong><span>Create project → add ticket → assign colleague → log time → review reports.</span><div className="quickActions"><button onClick={onNewProject}><Plus size={16}/>Project</button><button className="ghost" onClick={onNewTicket}>Ticket</button><button className="ghost" onClick={onLogTime}>Time</button><button className="ghost" onClick={onOpenReports}>Reports</button></div></div></section><section className="stats">{stats.map(({ label, value, delta, icon: Icon }) => <article className="stat" key={label}><Icon/><span>{label}</span><strong>{value}</strong><small>{delta}</small></article>)}</section><section className="grid"><article className="panel wide"><PanelTitle eyebrow="Project cockpit" title="Active projects" />{data.projects.length ? data.projects.map((project) => <button className="projectButton" key={project.id} onClick={() => onSelectProject(project.id)}><ProjectSummary data={data} project={project}/></button>) : <EmptyState title="No projects yet" body="Create the first client project, then add tickets and time from its cockpit." action="Create project" onAction={onNewProject}/>}</article><article className="panel"><PanelTitle eyebrow="Ticket system" title="Priority work" action="New ticket" onAction={onNewTicket}/>{urgentTickets.length ? urgentTickets.map((ticket) => <TicketCard data={data} ticket={ticket} key={ticket.id}/>) : <EmptyState title="No high-priority tickets" body="Add delivery work when a project needs attention." action="Add ticket" onAction={onNewTicket}/>}</article><article className="panel"><PanelTitle eyebrow="Time tracking" title="Recent entries" action="Log time" onAction={onLogTime}/>{data.timeEntries.length ? data.timeEntries.slice(0, 4).map((entry) => <TimeRow data={data} entry={entry} key={entry.id}/>) : <EmptyState title="No time logged" body="Log time against a ticket to make reports and budgets useful." action="Log time" onAction={onLogTime}/>}</article></section></>;
 }
 
-function ProjectsView({ data, projects, selectedProject, onSelectProject, onNewProject, onNewTicket, onEditTicket, onDeleteTicket, onLogTime, onEditTime, onDeleteTime, onMoveTicket, onStartTimer, activeTimer }: { data: AppData; projects: Project[]; selectedProject: Project; onSelectProject: (id: string) => void; onNewProject: () => void; onNewTicket: () => void; onEditTicket: (ticketId: string) => void; onDeleteTicket: (ticketId: string) => void; onLogTime: () => void; onEditTime: (entryId: string) => void; onDeleteTime: (entryId: string) => void; onMoveTicket: (ticketId: string, status: TicketStatus, beforeTicketId?: string) => void; onStartTimer: (projectId: string, ticketId?: string) => void; activeTimer: ActiveTimer | null }) {
+function ProjectsView({ data, projects, selectedProject, onSelectProject, onNewProject, onNewTicket, onEditTicket, onDeleteTicket, onLogTime, onEditTime, onDeleteTime, onMoveTicket, onReassignTicket, onChangeTicketPriority, onStartTimer, activeTimer }: { data: AppData; projects: Project[]; selectedProject: Project; onSelectProject: (id: string) => void; onNewProject: () => void; onNewTicket: () => void; onEditTicket: (ticketId: string) => void; onDeleteTicket: (ticketId: string) => void; onLogTime: () => void; onEditTime: (entryId: string) => void; onDeleteTime: (entryId: string) => void; onMoveTicket: (ticketId: string, status: TicketStatus, beforeTicketId?: string) => void; onReassignTicket: (ticketId: string, assigneeId: string) => void; onChangeTicketPriority: (ticketId: string, priority: TicketPriority) => void; onStartTimer: (projectId: string, ticketId?: string) => void; activeTimer: ActiveTimer | null }) {
   const tickets = data.tickets.filter((ticket) => ticket.projectId === selectedProject.id);
   const time = data.timeEntries.filter((entry) => entry.projectId === selectedProject.id);
   const loggedHours = projectHours(data, selectedProject.id);
@@ -333,57 +347,8 @@ function ProjectsView({ data, projects, selectedProject, onSelectProject, onNewP
   const estimateUsed = projectEstimateUsedPercent(data, selectedProject.id);
   const remainingEstimate = projectRemainingEstimateHours(data, selectedProject.id);
   const deliverySignal = projectDeliverySignal(data, selectedProject.id);
-  return <section className="projectWorkspace"><aside className="projectListRail"><PanelTitle eyebrow="Projects" title="Portfolio" />{projects.length ? projects.map((project) => <button className={project.id === selectedProject.id ? 'selected projectRailItem' : 'projectRailItem'} key={project.id} onClick={() => onSelectProject(project.id)}>{project.name}<small>{customerName(data, project.customerId)}</small></button>) : <EmptyState title="No matching projects" body="Try another search term or create a new engagement for this customer portfolio." action="Create project" onAction={onNewProject}/>}</aside><article className="panel projectCockpit"><div className="cockpitHead"><div><p className="eyebrow">{customerName(data, selectedProject.customerId)} · Lead {leadName(data, selectedProject.leadId)}</p><h2>{selectedProject.name}</h2><p>{selectedProject.summary}</p></div><em className={statusClass(selectedProject.status)}>{selectedProject.status}</em></div><section className="miniStats"><span><strong>{tickets.filter((ticket) => ticket.status !== 'Done').length}</strong> open tickets</span><span><strong>{loggedHours}h / {estimatedHours}h</strong> logged vs est.</span><span><strong>{projectBillableHours(data, selectedProject.id)}h</strong> billable</span><span><strong>{formatCurrency(projectRevenue(data, selectedProject.id))}</strong> earned</span></section><section className="effortPanel" aria-label="Project effort against estimates"><div><p className="eyebrow">Delivery effort</p><strong>{estimateUsed}% of ticket estimates used</strong><span>{loggedHours}h logged against {estimatedHours}h estimated · {remainingEstimate}h estimate remaining.</span></div><em className={deliverySignal === 'Over estimate' ? 'amber' : deliverySignal === 'Watch scope' ? 'blue' : 'green'}>{deliverySignal}</em><div className="meter"><i style={{ width: `${Math.min(100, estimateUsed)}%` }} /></div></section><div className="cockpitActions"><button onClick={onNewTicket}><Plus size={16}/>Add ticket</button><button className="ghost" onClick={onLogTime}><TimerReset size={16}/>Log time</button><button className="ghost" disabled={!!activeTimer} title={activeTimer ? 'Stop or discard the running timer before starting another.' : undefined} onClick={() => onStartTimer(selectedProject.id)}><Clock3 size={16}/>{activeTimer ? 'Timer already running' : 'Start timer'}</button></div>{activeTimer && <p className="timerHint">One timer can run at a time. Stop or discard the current timer before starting another project or ticket.</p>}<ProjectTeamStrip data={data} project={selectedProject}/><Board data={data} tickets={tickets} onMoveTicket={onMoveTicket} onStartTimer={onStartTimer} activeTimer={activeTimer} onEdit={onEditTicket} onDelete={onDeleteTicket}/><PanelTitle eyebrow="Timesheet" title="Project time" />{time.length ? time.map((entry) => <TimeRow data={data} entry={entry} key={entry.id} onEdit={onEditTime} onDelete={onDeleteTime}/>) : <EmptyState title="No time on this project yet" body="Log the first billable or internal entry to unlock budget and delivery signals." action="Log time" onAction={onLogTime}/>}</article></section>;
+  return <section className="projectWorkspace"><aside className="projectListRail"><PanelTitle eyebrow="Projects" title="Portfolio" />{projects.length ? projects.map((project) => <button className={project.id === selectedProject.id ? 'selected projectRailItem' : 'projectRailItem'} key={project.id} onClick={() => onSelectProject(project.id)}>{project.name}<small>{customerName(data, project.customerId)}</small></button>) : <EmptyState title="No matching projects" body="Try another search term or create a new engagement for this customer portfolio." action="Create project" onAction={onNewProject}/>}</aside><article className="panel projectCockpit"><div className="cockpitHead"><div><p className="eyebrow">{customerName(data, selectedProject.customerId)} · Lead {leadName(data, selectedProject.leadId)}</p><h2>{selectedProject.name}</h2><p>{selectedProject.summary}</p></div><em className={statusClass(selectedProject.status)}>{selectedProject.status}</em></div><section className="miniStats"><span><strong>{tickets.filter((ticket) => ticket.status !== 'Done').length}</strong> open tickets</span><span><strong>{loggedHours}h / {estimatedHours}h</strong> logged vs est.</span><span><strong>{projectBillableHours(data, selectedProject.id)}h</strong> billable</span><span><strong>{formatCurrency(projectRevenue(data, selectedProject.id))}</strong> earned</span></section><section className="effortPanel" aria-label="Project effort against estimates"><div><p className="eyebrow">Delivery effort</p><strong>{estimateUsed}% of ticket estimates used</strong><span>{loggedHours}h logged against {estimatedHours}h estimated · {remainingEstimate}h estimate remaining.</span></div><em className={deliverySignal === 'Over estimate' ? 'amber' : deliverySignal === 'Watch scope' ? 'blue' : 'green'}>{deliverySignal}</em><div className="meter"><i style={{ width: `${Math.min(100, estimateUsed)}%` }} /></div></section><div className="cockpitActions"><button onClick={onNewTicket}><Plus size={16}/>Add ticket</button><button className="ghost" onClick={onLogTime}><TimerReset size={16}/>Log time</button><button className="ghost" disabled={!!activeTimer} title={activeTimer ? 'Stop or discard the running timer before starting another.' : undefined} onClick={() => onStartTimer(selectedProject.id)}><Clock3 size={16}/>{activeTimer ? 'Timer already running' : 'Start timer'}</button></div>{activeTimer && <p className="timerHint">One timer can run at a time. Stop or discard the current timer before starting another project or ticket.</p>}<ProjectTeamStrip data={data} project={selectedProject}/><KanbanBoard data={data} tickets={tickets} onMoveTicket={onMoveTicket} onStartTimer={onStartTimer} activeTimer={activeTimer} onEdit={onEditTicket} onDelete={onDeleteTicket} onReassign={onReassignTicket} onChangePriority={onChangeTicketPriority}/><PanelTitle eyebrow="Timesheet" title="Project time" />{time.length ? time.map((entry) => <TimeRow data={data} entry={entry} key={entry.id} onEdit={onEditTime} onDelete={onDeleteTime}/>) : <EmptyState title="No time on this project yet" body="Log the first billable or internal entry to unlock budget and delivery signals." action="Log time" onAction={onLogTime}/>}</article></section>;
 }
-
-function Board({ data, tickets, onMoveTicket, onStartTimer, activeTimer, onEdit, onDelete }: { data: AppData; tickets: Ticket[]; onMoveTicket: (ticketId: string, status: TicketStatus, beforeTicketId?: string) => void; onStartTimer: (projectId: string, ticketId?: string) => void; activeTimer: ActiveTimer | null; onEdit: (ticketId: string) => void; onDelete: (ticketId: string) => void }) {
-  const [draggedTicket, setDraggedTicket] = useState<DragTicket | null>(null);
-  const [dropTarget, setDropTarget] = useState<{ status: TicketStatus; beforeTicketId?: string } | null>(null);
-
-  function startDrag(event: DragEvent<HTMLElement>, ticket: Ticket) {
-    const payload: DragTicket = { id: ticket.id, status: ticket.status };
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('application/json', JSON.stringify(payload));
-    event.dataTransfer.setData('text/plain', ticket.id);
-    setDraggedTicket(payload);
-  }
-
-  function readDrag(event: DragEvent<HTMLElement>) {
-    if (draggedTicket) return draggedTicket;
-    try {
-      return JSON.parse(event.dataTransfer.getData('application/json')) as DragTicket;
-    } catch {
-      const id = event.dataTransfer.getData('text/plain');
-      const ticket = tickets.find((item) => item.id === id);
-      return ticket ? { id: ticket.id, status: ticket.status } : null;
-    }
-  }
-
-  function allowDrop(event: DragEvent<HTMLElement>, status: TicketStatus, beforeTicketId?: string) {
-    if (!draggedTicket) return;
-    event.preventDefault();
-    if (beforeTicketId) event.stopPropagation();
-    event.dataTransfer.dropEffect = 'move';
-    setDropTarget({ status, beforeTicketId });
-  }
-
-  function drop(event: DragEvent<HTMLElement>, status: TicketStatus, beforeTicketId?: string) {
-    event.preventDefault();
-    if (beforeTicketId) event.stopPropagation();
-    const ticket = readDrag(event);
-    if (ticket && ticket.id !== beforeTicketId) onMoveTicket(ticket.id, status, beforeTicketId);
-    setDraggedTicket(null);
-    setDropTarget(null);
-  }
-
-  return <div className="board" aria-label="Drag tickets between columns or use each card status selector">{ticketStatuses.map((status) => {
-    const columnTickets = tickets.filter((ticket) => ticket.status === status);
-    const isColumnTarget = dropTarget?.status === status && !dropTarget.beforeTicketId;
-    return <section className={`boardColumn ${draggedTicket ? 'dropReady' : ''} ${isColumnTarget ? 'dropTarget' : ''}`} key={status} onDragOver={(event) => allowDrop(event, status)} onDrop={(event) => drop(event, status)} onDragLeave={() => setDropTarget(null)}><h3>{status}</h3>{columnTickets.length ? columnTickets.map((ticket) => <TicketCard data={data} ticket={ticket} key={ticket.id} draggable onDragStart={(event) => startDrag(event, ticket)} onDragEnd={() => { setDraggedTicket(null); setDropTarget(null); }} onDragOver={(event) => allowDrop(event, status, ticket.id)} onDrop={(event) => drop(event, status, ticket.id)} isDragging={draggedTicket?.id === ticket.id} isDropTarget={dropTarget?.beforeTicketId === ticket.id} onMove={(next) => onMoveTicket(ticket.id, next)} onStartTimer={() => onStartTimer(ticket.projectId, ticket.id)} timerRunning={!!activeTimer} onEdit={() => onEdit(ticket.id)} onDelete={() => onDelete(ticket.id)}/>) : <p className="columnEmpty">No {status.toLowerCase()} tickets — drop one here</p>}</section>;
-  })}</div>;
-}
-
-
 
 function ActiveTimerBar({ data, activeTimer, now, onStop, onReview, onCancel }: { data: AppData; activeTimer: ActiveTimer; now: number; onStop: () => void; onReview: () => void; onCancel: () => void }) {
   return <section className="activeTimerBar" aria-live="polite"><div><p className="eyebrow">Running timer</p><strong>{elapsedTimerLabel(activeTimer.startedAt, now)} · {projectName(data, activeTimer.projectId)}</strong><span>{ticketTitle(data, activeTimer.ticketId)} · {colleagueName(data, activeTimer.colleagueId)} · {activeTimer.billable ? 'Billable' : 'Internal'}</span><TimerSavePreview data={data} activeTimer={activeTimer} now={now} compact /></div><div><button onClick={onStop}><CheckCircle2 size={16}/>Stop and save</button><button className="ghost" onClick={onReview}>Stop & edit</button><button className="ghost" onClick={onCancel}>Discard</button></div></section>;
