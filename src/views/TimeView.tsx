@@ -1,4 +1,4 @@
-import { Clock3, TimerReset } from 'lucide-react';
+import { Briefcase, ChevronDown, Clock3, Download, FileText, Plus, Square, TimerReset } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { addDays, byId, filterTimeEntriesForTimesheet, formatCurrency, roundedTimerHours, timeEntryDraftForTimesheetScope, timeEntryImpactPreview, weekStartDate, weeklyTimeCaptureFocus, weeklyTimerStarterQueue, weeklyTimesheetApprovalSnapshot, weeklyTimesheetAudit, weeklyTimesheetByColleague, weeklyTimesheetByCustomer, weeklyTimesheetByProject, weeklyTimesheetCapacity, weeklyTimesheetClientPacket, weeklyTimesheetCoach, weeklyTimesheetDayHealth, weeklyTimesheetDayReviewBriefs, weeklyTimesheetDayStartSuggestions, weeklyTimesheetReview, weeklyTimesheetReviewQueue, weeklyTimesheetValueSummary, weeklyUnloggedTickets, type AppData, type TimeEntry, type TimeEntryDraft } from '../domain';
 import { EmptyState, PanelTitle } from '../App';
