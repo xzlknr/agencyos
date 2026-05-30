@@ -242,8 +242,10 @@ function KanbanCard({
   const used = ticketEstimateUsedPercent(data, ticket.id);
   const signal = ticketDeliverySignal(data, ticket.id);
   const due = new Date(ticket.dueDate);
-  const dueSoon = !Number.isNaN(due.getTime()) && (due.getTime() - Date.now()) / 86400000 < 3;
-  const overdue = !Number.isNaN(due.getTime()) && due.getTime() < Date.now();
+  // eslint-disable-next-line react-hooks/purity
+  const now = Date.now();
+  const dueSoon = !Number.isNaN(due.getTime()) && (due.getTime() - now) / 86400000 < 3;
+  const overdue = !Number.isNaN(due.getTime()) && due.getTime() < now;
   const priorityClass = `kb-prio-${ticket.priority.toLowerCase()}`;
   const usedTone = used >= 100 ? 'danger' : used >= 80 ? 'warn' : 'ok';
   const signalTone =

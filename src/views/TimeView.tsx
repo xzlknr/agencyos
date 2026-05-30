@@ -83,10 +83,10 @@ export function TimeView({
   const todayBillable = todayEntries.filter((e) => e.billable).reduce((s, e) => s + e.hours, 0);
   const todayInternal = todayEntries.filter((e) => !e.billable).reduce((s, e) => s + e.hours, 0);
 
-  const visibleEntries = useMemo(() => {
+  const visibleEntries = (() => {
     const list = activeDay ? scopedEntries.filter((e) => e.date === activeDay) : scopedEntries;
     return [...list].sort((a, b) => (b.date === a.date ? 0 : b.date.localeCompare(a.date)));
-  }, [scopedEntries, activeDay]);
+  })();
 
   function openScopedTimeEntry() {
     onNew(timeEntryDraftForTimesheetScope(data, filters));

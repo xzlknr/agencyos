@@ -1571,6 +1571,7 @@ export function groupTicketsBySwimlane(
   return [...buckets.entries()]
     .map(([laneKey, v]) => ({ laneKey, laneLabel: v.label, tickets: v.tickets, _sortKey: v.sortKey }))
     .sort((a, b) => (a._sortKey < b._sortKey ? -1 : a._sortKey > b._sortKey ? 1 : 0))
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     .map(({ _sortKey, ...rest }) => rest);
 }
 
