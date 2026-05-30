@@ -76,3 +76,13 @@ docker compose down -v    # stop and delete the volume
 ### Note on Decimal precision
 
 The shipped schema uses `Float` for monetary/rate fields so it works on both SQLite and Postgres. When migrating to Postgres for production, you can re-introduce `Decimal @db.Decimal(p, s)` native types on those fields for exact 2-digit precision.
+
+## Querying via the API
+
+The Next.js Route Handler at `/api/projects` returns Projects for a given workspace via the `PrismaRepo` (which implements the generic `Repo` interface defined in `src/server/repo.ts`).
+
+```bash
+curl http://localhost:3000/api/projects?workspaceId=demo
+```
+
+The response is a JSON array of `ProjectDTO` objects whose field names match the domain `Project` type in `src/domain.ts`, so existing UI code can consume it unchanged. Tests use the `InMemoryRepo` from the same module to avoid hitting SQLite.
