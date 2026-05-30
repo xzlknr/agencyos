@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { addTag, detectIdleGap, filterByTags, loggingStreak, planPomodoro, removeTag, roundHoursToIncrement, shouldAutoStopTimer, splitTimerOnIdle, tagsForEntries, weeklyTargetProgress } from './domain';
+import type { ActiveTimer, TimeEntry } from './domain';
 import { addDays, calculateMetrics, colleagueBillableRatio, colleagueDeliveryLoadPercent, colleagueLoadStatus, colleagueLoggedHours, colleagueOpenTicketEstimate, customerHours, customerReportRollups, customerRevenue, customerTickets, filterTimeEntriesForReport, filterTimeEntriesForTimesheet, formatCurrency, initialData, moveTicketOnBoard, projectBillableHours, projectBudgetRemaining, projectBudgetUsedPercent, projectDeliverySignal, projectEffectiveRate, projectEstimatedHours, projectEstimateUsedPercent, projectHours, projectNonBillableHours, projectRemainingEstimateHours, projectRevenue, reportScopeInsights, roundedTimerHours, ticketDeliverySignal, ticketEstimateUsedPercent, ticketLoggedHours, timeEntriesForWeek, timeEntryDraftForTicket, timeEntryImpactPreview, timeEntryDraftForTimesheetScope, weekStartDate, weeklyCapacityTargetHours, weeklyTimeCaptureFocus, weeklyTimerStarterQueue, weeklyTimesheetApprovalSnapshot, weeklyTimesheetAudit, weeklyTimesheetByColleague, weeklyTimesheetByCustomer, weeklyTimesheetByProject, weeklyTimesheetCapacity, weeklyTimesheetClientPacket, weeklyTimesheetCoach, weeklyTimesheetDayHealth, weeklyTimesheetDayReviewBriefs, weeklyTimesheetDayStartSuggestions, weeklyTimesheetReview, weeklyTimesheetReviewQueue, weeklyTimesheetValueSummary, weeklyUnloggedTickets } from './domain';
 
 describe('AgencyOS operations metrics', () => {
@@ -637,5 +639,225 @@ describe('AgencyOS operations metrics', () => {
   it('formats agency budgets as EUR', () => {
     expect(formatCurrency(42000)).toContain('42.000');
     expect(formatCurrency(42000)).toContain('€');
+  });
+});
+
+describe('Toggl-grade time tracking primitives', () => {
+  const MINUTE = 60_000;
+  const HOUR = 60 * MINUTE;
+
+  const makeEntry = (overrides: Partial<TimeEntry>): TimeEntry => ({
+    id: overrides.id ?? 'e',
+    projectId: 'p',
+    ticketId: 't',
+    colleagueId: 'c',
+    date: '2026-05-04',
+    hours: 1,
+    billable: true,
+    note: '',
+    ...overrides,
+  });
+
+  describe('planPomodoro', () => {
+    it('starts in a focus phase at t=0', () => {
+      const plan = planPomodoro(0, 25, 5, 15, 4, 0);
+      expect(plan.currentPhase).toBe('focus');
+      expect(plan.phaseStartedAt).toBe(0);
+      expect(plan.phaseEndsAt).toBe(25 * MINUTE);
+      expect(plan.nextPhase).toBe('short-break');
+      expect(plan.completedFocusSessions).toBe(0);
+    });
+
+    it('transitions to a short break after the first focus block', () => {
+      const plan = planPomodoro(0, 25, 5, 15, 4, 27 * MINUTE);
+      expect(plan.currentPhase).toBe('short-break');
+      expect(plan.nextPhase).toBe('focus');
+      expect(plan.completedFocusSessions).toBe(1);
+    });
+
+    it('emits a long break after four focus sessions', () => {
+      // 4 focus (100) + 3 short breaks (15) = 115 minutes -> long break starts
+      const plan = planPomodoro(0, 25, 5, 15, 4, 116 * MINUTE);
+      expect(plan.currentPhase).toBe('long-break');
+      expect(plan.nextPhase).toBe('focus');
+    });
+
+    it('wraps into the next cycle cleanly', () => {
+      const cycle = (25 * 4 + 5 * 3 + 15) * MINUTE; // 130 min
+      const plan = planPomodoro(0, 25, 5, 15, 4, cycle + 5 * MINUTE);
+      expect(plan.currentPhase).toBe('focus');
+      expect(plan.phaseStartedAt).toBe(cycle);
+    });
+  });
+
+  describe('detectIdleGap & splitTimerOnIdle', () => {
+    it('reports not idle within the threshold', () => {
+      const result = detectIdleGap(0, 2 * MINUTE, 5);
+      expect(result.isIdle).toBe(false);
+      expect(result.suggestedAction).toBe('keep');
+    });
+
+    it('flags idle past threshold and suggests keep at minor idle', () => {
+      const result = detectIdleGap(0, 6 * MINUTE, 5);
+      expect(result.isIdle).toBe(true);
+      expect(result.suggestedAction).toBe('keep');
+    });
+
+    it('suggests split for moderate idle gaps', () => {
+      const result = detectIdleGap(0, 15 * MINUTE, 5);
+      expect(result.suggestedAction).toBe('split');
+    });
+
+    it('suggests discard for very long idle gaps', () => {
+      const result = detectIdleGap(0, 60 * MINUTE, 5);
+      expect(result.suggestedAction).toBe('discard');
+    });
+
+    it('splits an active timer into a kept slice and a discarded idle slice', () => {
+      const timer: ActiveTimer = { startedAtMs: 0, projectId: 'p' };
+      const now = 30 * MINUTE;
+      const result = splitTimerOnIdle(timer, 10 * MINUTE, now);
+      expect(result.kept.startedAtMs).toBe(now);
+      expect(result.kept.projectId).toBe('p');
+      expect(result.discarded).toEqual({ fromMs: 20 * MINUTE, toMs: now });
+    });
+  });
+
+  describe('tag helpers', () => {
+    it('adds tags case-insensitively and ignores duplicates', () => {
+      const entry = makeEntry({});
+      const tagged = addTag(addTag(entry, 'Design'), 'design');
+      expect(tagged.tags).toEqual(['Design']);
+    });
+
+    it('removes tags regardless of case', () => {
+      const entry = makeEntry({ tags: ['Design', 'qa'] });
+      expect(removeTag(entry, 'DESIGN').tags).toEqual(['qa']);
+    });
+
+    it('returns the same reference when the tag is absent on remove', () => {
+      const entry = makeEntry({ tags: ['qa'] });
+      expect(removeTag(entry, 'design')).toBe(entry);
+    });
+
+    it('rolls up tag counts, total hours, and billable hours', () => {
+      const entries = [
+        makeEntry({ id: 'a', hours: 2, billable: true, tags: ['Design'] }),
+        makeEntry({ id: 'b', hours: 3, billable: false, tags: ['design', 'qa'] }),
+        makeEntry({ id: 'c', hours: 1, billable: true, tags: ['QA'] }),
+      ];
+      const rollup = tagsForEntries(entries);
+      expect(rollup.get('design')).toEqual({ count: 2, hours: 5, billableHours: 2 });
+      expect(rollup.get('qa')).toEqual({ count: 2, hours: 4, billableHours: 1 });
+    });
+
+    it('filters entries by any or all tag modes', () => {
+      const entries = [
+        makeEntry({ id: 'a', tags: ['design'] }),
+        makeEntry({ id: 'b', tags: ['qa', 'design'] }),
+        makeEntry({ id: 'c', tags: ['qa'] }),
+        makeEntry({ id: 'd' }),
+      ];
+      expect(filterByTags(entries, ['design']).map((e) => e.id)).toEqual(['a', 'b']);
+      expect(filterByTags(entries, ['design', 'qa'], 'all').map((e) => e.id)).toEqual(['b']);
+      expect(filterByTags(entries, ['design', 'qa'], 'any').map((e) => e.id)).toEqual(['a', 'b', 'c']);
+      expect(filterByTags(entries, []).length).toBe(4);
+    });
+  });
+
+  describe('weeklyTargetProgress', () => {
+    it('sums logged hours within the ISO week for the colleague', () => {
+      const entries = [
+        makeEntry({ id: 'a', colleagueId: 'col-1', date: '2026-05-04', hours: 4 }),
+        makeEntry({ id: 'b', colleagueId: 'col-1', date: '2026-05-07', hours: 3 }),
+        makeEntry({ id: 'c', colleagueId: 'col-1', date: '2026-04-26', hours: 8 }),
+        makeEntry({ id: 'd', colleagueId: 'col-2', date: '2026-05-05', hours: 5 }),
+      ];
+      const progress = weeklyTargetProgress(entries, 'col-1', '2026-05-06', 40);
+      expect(progress.logged).toBe(7);
+      expect(progress.target).toBe(40);
+      expect(progress.percent).toBe(18);
+      expect(progress.remaining).toBe(33);
+      expect(progress.onTrack).toBe(false);
+    });
+
+    it('flags on track when target is met or exceeded', () => {
+      const entries = [makeEntry({ colleagueId: 'col-1', date: '2026-05-04', hours: 41 })];
+      expect(weeklyTargetProgress(entries, 'col-1', '2026-05-06', 40).onTrack).toBe(true);
+    });
+
+    it('handles a zero target gracefully', () => {
+      expect(weeklyTargetProgress([], 'col-1', '2026-05-06', 0).percent).toBe(0);
+    });
+  });
+
+  describe('loggingStreak', () => {
+    it('counts consecutive days backward from today', () => {
+      const entries = [
+        makeEntry({ id: 'a', date: '2026-05-04', hours: 1 }),
+        makeEntry({ id: 'b', date: '2026-05-05', hours: 1 }),
+        makeEntry({ id: 'c', date: '2026-05-06', hours: 1 }),
+        makeEntry({ id: 'd', date: '2026-05-01', hours: 1 }),
+      ];
+      const streak = loggingStreak(entries, 'c', '2026-05-06');
+      expect(streak.currentStreakDays).toBe(3);
+      expect(streak.longestStreakDays).toBe(3);
+    });
+
+    it('breaks the current streak when today has no entry', () => {
+      const entries = [makeEntry({ date: '2026-05-04', hours: 1 })];
+      const streak = loggingStreak(entries, 'c', '2026-05-06');
+      expect(streak.currentStreakDays).toBe(0);
+      expect(streak.longestStreakDays).toBe(1);
+    });
+
+    it('returns zeros when the colleague has no entries', () => {
+      expect(loggingStreak([], 'c', '2026-05-06')).toEqual({ currentStreakDays: 0, longestStreakDays: 0 });
+    });
+  });
+
+  describe('shouldAutoStopTimer', () => {
+    it('keeps timers running within max hours', () => {
+      const timer: ActiveTimer = { startedAtMs: 0 };
+      expect(shouldAutoStopTimer(timer, 6 * HOUR, 12).shouldStop).toBe(false);
+    });
+
+    it('stops timers past max hours with a reason', () => {
+      const timer: ActiveTimer = { startedAtMs: 0 };
+      const decision = shouldAutoStopTimer(timer, 13 * HOUR, 12);
+      expect(decision.shouldStop).toBe(true);
+      expect(decision.reason).toMatch(/max 12h/);
+    });
+
+    it('stops timers that claim to start in the future', () => {
+      const timer: ActiveTimer = { startedAtMs: 2 * HOUR };
+      const decision = shouldAutoStopTimer(timer, HOUR);
+      expect(decision.shouldStop).toBe(true);
+      expect(decision.reason).toMatch(/future/);
+    });
+  });
+
+  describe('roundHoursToIncrement', () => {
+    it('rounds to the nearest 15-minute increment by default', () => {
+      expect(roundHoursToIncrement(1.2)).toBe(1.25);
+      expect(roundHoursToIncrement(1.05)).toBe(1);
+    });
+
+    it('rounds up for over-billing protection', () => {
+      expect(roundHoursToIncrement(1.05, 15, 'up')).toBe(1.25);
+    });
+
+    it('rounds down for conservative billing', () => {
+      expect(roundHoursToIncrement(1.24, 15, 'down')).toBe(1);
+    });
+
+    it('supports custom increments', () => {
+      expect(roundHoursToIncrement(0.4, 30, 'nearest')).toBe(0.5);
+      expect(roundHoursToIncrement(0.2, 30, 'down')).toBe(0);
+    });
+
+    it('returns input untouched when increment is non-positive', () => {
+      expect(roundHoursToIncrement(1.2345, 0)).toBe(1.2345);
+    });
   });
 });

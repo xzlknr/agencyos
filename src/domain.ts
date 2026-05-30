@@ -58,6 +58,7 @@ export type TimeEntry = {
   hours: number;
   billable: boolean;
   note: string;
+  tags?: string[];
 };
 
 export type AppData = {
@@ -1158,4 +1159,246 @@ export function calculateMetrics(data: AppData) {
 
 export function byId<T extends { id: string }>(items: T[], id: string) {
   return items.find((item) => item.id === id);
+}
+
+// =====================================================================
+// Toggl-grade time tracking primitives (pure functions / selectors)
+// All helpers below are additive and do not mutate or alter prior API.
+// =====================================================================
+
+export type ActiveTimer = {
+  startedAtMs: number;
+  projectId?: string;
+  ticketId?: string;
+  colleagueId?: string;
+  note?: string;
+  billable?: boolean;
+  tags?: string[];
+};
+
+export type PomodoroPhase = 'focus' | 'short-break' | 'long-break';
+
+export type PomodoroPlan = {
+  currentPhase: PomodoroPhase;
+  phaseStartedAt: number;
+  phaseEndsAt: number;
+  completedFocusSessions: number;
+  nextPhase: PomodoroPhase;
+};
+
+export function planPomodoro(
+  startedAtMs: number,
+  focusMinutes = 25,
+  breakMinutes = 5,
+  longBreakMinutes = 15,
+  longBreakEvery = 4,
+  nowMs: number = Date.now(),
+): PomodoroPlan {
+  const focusMs = focusMinutes * 60_000;
+  const shortMs = breakMinutes * 60_000;
+  const longMs = longBreakMinutes * 60_000;
+  const cycleMs = focusMs * longBreakEvery + shortMs * (longBreakEvery - 1) + longMs;
+  const elapsed = Math.max(0, nowMs - startedAtMs);
+  const cycleOffset = elapsed % cycleMs;
+  const cyclesDone = Math.floor(elapsed / cycleMs);
+  let cursor = 0;
+  let phase: PomodoroPhase = 'focus';
+  let phaseStart = startedAtMs + cyclesDone * cycleMs;
+  let focusInCycle = 0;
+  for (let i = 0; i < longBreakEvery; i += 1) {
+    if (cycleOffset < cursor + focusMs) {
+      phase = 'focus';
+      phaseStart = startedAtMs + cyclesDone * cycleMs + cursor;
+      break;
+    }
+    cursor += focusMs;
+    focusInCycle += 1;
+    const isLast = i === longBreakEvery - 1;
+    const breakLen = isLast ? longMs : shortMs;
+    if (cycleOffset < cursor + breakLen) {
+      phase = isLast ? 'long-break' : 'short-break';
+      phaseStart = startedAtMs + cyclesDone * cycleMs + cursor;
+      break;
+    }
+    cursor += breakLen;
+  }
+  const phaseLen = phase === 'focus' ? focusMs : phase === 'short-break' ? shortMs : longMs;
+  const phaseEnd = phaseStart + phaseLen;
+  const completedFocusSessions = cyclesDone * longBreakEvery + (phase === 'focus' ? focusInCycle : focusInCycle);
+  const nextPhase: PomodoroPhase = phase === 'focus'
+    ? (focusInCycle + 1 >= longBreakEvery ? 'long-break' : 'short-break')
+    : 'focus';
+  return {
+    currentPhase: phase,
+    phaseStartedAt: phaseStart,
+    phaseEndsAt: phaseEnd,
+    completedFocusSessions,
+    nextPhase,
+  };
+}
+
+export type IdleSuggestion = 'keep' | 'discard' | 'split';
+
+export type IdleDetection = {
+  isIdle: boolean;
+  idleSinceMs: number;
+  suggestedAction: IdleSuggestion;
+};
+
+export function detectIdleGap(
+  lastActivityAtMs: number,
+  nowMs: number = Date.now(),
+  idleThresholdMinutes = 5,
+): IdleDetection {
+  const gap = Math.max(0, nowMs - lastActivityAtMs);
+  const thresholdMs = idleThresholdMinutes * 60_000;
+  const isIdle = gap >= thresholdMs;
+  let suggestedAction: IdleSuggestion = 'keep';
+  if (isIdle) {
+    if (gap >= thresholdMs * 6) suggestedAction = 'discard';
+    else if (gap >= thresholdMs * 2) suggestedAction = 'split';
+    else suggestedAction = 'keep';
+  }
+  return { isIdle, idleSinceMs: gap, suggestedAction };
+}
+
+export function splitTimerOnIdle(
+  activeTimer: ActiveTimer,
+  idleSinceMs: number,
+  nowMs: number = Date.now(),
+): { kept: ActiveTimer; discarded: { fromMs: number; toMs: number } } {
+  const idleStart = Math.max(activeTimer.startedAtMs, nowMs - idleSinceMs);
+  const kept: ActiveTimer = { ...activeTimer, startedAtMs: activeTimer.startedAtMs };
+  return {
+    kept: { ...kept, startedAtMs: nowMs },
+    discarded: { fromMs: idleStart, toMs: nowMs },
+  };
+}
+
+function normalizeTag(tag: string) {
+  return tag.trim().toLowerCase();
+}
+
+export function addTag<T extends { tags?: string[] }>(entry: T, tag: string): T {
+  const normalized = normalizeTag(tag);
+  if (!normalized) return entry;
+  const existing = entry.tags ?? [];
+  if (existing.some((t) => normalizeTag(t) === normalized)) return entry;
+  return { ...entry, tags: [...existing, tag.trim()] };
+}
+
+export function removeTag<T extends { tags?: string[] }>(entry: T, tag: string): T {
+  const normalized = normalizeTag(tag);
+  const existing = entry.tags ?? [];
+  const next = existing.filter((t) => normalizeTag(t) !== normalized);
+  if (next.length === existing.length) return entry;
+  return { ...entry, tags: next };
+}
+
+export type TagRollup = { count: number; hours: number; billableHours: number };
+
+export function tagsForEntries(entries: TimeEntry[]): Map<string, TagRollup> {
+  const map = new Map<string, TagRollup>();
+  for (const entry of entries) {
+    for (const raw of entry.tags ?? []) {
+      const key = normalizeTag(raw);
+      if (!key) continue;
+      const prev = map.get(key) ?? { count: 0, hours: 0, billableHours: 0 };
+      map.set(key, {
+        count: prev.count + 1,
+        hours: prev.hours + entry.hours,
+        billableHours: prev.billableHours + (entry.billable ? entry.hours : 0),
+      });
+    }
+  }
+  return map;
+}
+
+export function filterByTags(entries: TimeEntry[], tags: string[], mode: 'any' | 'all' = 'any'): TimeEntry[] {
+  if (tags.length === 0) return entries;
+  const want = tags.map(normalizeTag).filter(Boolean);
+  return entries.filter((entry) => {
+    const have = new Set((entry.tags ?? []).map(normalizeTag));
+    return mode === 'all' ? want.every((t) => have.has(t)) : want.some((t) => have.has(t));
+  });
+}
+
+export type WeeklyTargetProgress = {
+  logged: number;
+  target: number;
+  percent: number;
+  remaining: number;
+  onTrack: boolean;
+};
+
+export function weeklyTargetProgress(
+  entries: TimeEntry[],
+  colleagueId: string,
+  weekIso: string,
+  targetHours: number,
+): WeeklyTargetProgress {
+  const start = weekStartDate(weekIso);
+  const end = addDays(start, 7);
+  const logged = entries
+    .filter((entry) => entry.colleagueId === colleagueId && entry.date >= start && entry.date < end)
+    .reduce((sum, entry) => sum + entry.hours, 0);
+  const percent = targetHours > 0 ? Math.round((logged / targetHours) * 100) : 0;
+  const remaining = Math.max(0, targetHours - logged);
+  return { logged, target: targetHours, percent, remaining, onTrack: logged >= targetHours };
+}
+
+export type LoggingStreak = { currentStreakDays: number; longestStreakDays: number };
+
+export function loggingStreak(entries: TimeEntry[], colleagueId: string, today: string): LoggingStreak {
+  const days = new Set(
+    entries.filter((entry) => entry.colleagueId === colleagueId && entry.hours > 0).map((entry) => entry.date),
+  );
+  if (days.size === 0) return { currentStreakDays: 0, longestStreakDays: 0 };
+  let current = 0;
+  let cursor = today;
+  while (days.has(cursor)) {
+    current += 1;
+    cursor = addDays(cursor, -1);
+  }
+  const sorted = Array.from(days).sort();
+  let longest = 0;
+  let run = 0;
+  let prev = '';
+  for (const day of sorted) {
+    if (prev && addDays(prev, 1) === day) run += 1;
+    else run = 1;
+    if (run > longest) longest = run;
+    prev = day;
+  }
+  return { currentStreakDays: current, longestStreakDays: longest };
+}
+
+export type AutoStopDecision = { shouldStop: boolean; reason: string };
+
+export function shouldAutoStopTimer(
+  activeTimer: ActiveTimer,
+  nowMs: number = Date.now(),
+  maxHours = 12,
+): AutoStopDecision {
+  const elapsedMs = Math.max(0, nowMs - activeTimer.startedAtMs);
+  const elapsedHours = elapsedMs / 3_600_000;
+  if (elapsedHours >= maxHours) {
+    return { shouldStop: true, reason: `Timer ran ${elapsedHours.toFixed(1)}h (max ${maxHours}h) — likely forgotten.` };
+  }
+  if (activeTimer.startedAtMs > nowMs) {
+    return { shouldStop: true, reason: 'Timer start is in the future — clock skew detected.' };
+  }
+  return { shouldStop: false, reason: 'Timer within safe window.' };
+}
+
+export function roundHoursToIncrement(
+  hours: number,
+  incrementMinutes = 15,
+  mode: 'nearest' | 'up' | 'down' = 'nearest',
+): number {
+  if (incrementMinutes <= 0) return hours;
+  const step = incrementMinutes / 60;
+  const ratio = hours / step;
+  const rounded = mode === 'up' ? Math.ceil(ratio) : mode === 'down' ? Math.floor(ratio) : Math.round(ratio);
+  return Math.round(rounded * step * 1_000_000) / 1_000_000;
 }
