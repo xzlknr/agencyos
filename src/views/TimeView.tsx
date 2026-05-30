@@ -1,7 +1,8 @@
-import { Briefcase, ChevronDown, Clock3, Download, FileText, Plus, Square, TimerReset } from 'lucide-react';
+import { Briefcase, ChevronDown, Clock3, Download, FileText, Plus, Square } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { addDays, byId, filterTimeEntriesForTimesheet, formatCurrency, roundedTimerHours, timeEntryDraftForTimesheetScope, timeEntryImpactPreview, weekStartDate, weeklyTimeCaptureFocus, weeklyTimerStarterQueue, weeklyTimesheetApprovalSnapshot, weeklyTimesheetAudit, weeklyTimesheetByColleague, weeklyTimesheetByCustomer, weeklyTimesheetByProject, weeklyTimesheetCapacity, weeklyTimesheetClientPacket, weeklyTimesheetCoach, weeklyTimesheetDayHealth, weeklyTimesheetDayReviewBriefs, weeklyTimesheetDayStartSuggestions, weeklyTimesheetReview, weeklyTimesheetReviewQueue, weeklyTimesheetValueSummary, weeklyUnloggedTickets, type AppData, type TimeEntry, type TimeEntryDraft } from '../domain';
-import { EmptyState, PanelTitle } from '../App';
+import { addDays, filterTimeEntriesForTimesheet, formatCurrency, timeEntryDraftForTimesheetScope, weekStartDate, weeklyTimeCaptureFocus, weeklyTimerStarterQueue, weeklyTimesheetApprovalSnapshot, weeklyTimesheetAudit, weeklyTimesheetByColleague, weeklyTimesheetByCustomer, weeklyTimesheetByProject, weeklyTimesheetCapacity, weeklyTimesheetClientPacket, weeklyTimesheetCoach, weeklyTimesheetDayHealth, weeklyTimesheetDayReviewBriefs, weeklyTimesheetDayStartSuggestions, weeklyTimesheetReview, weeklyTimesheetReviewQueue, weeklyTimesheetValueSummary, weeklyUnloggedTickets, type AppData, type TimeEntry, type TimeEntryDraft } from '../domain';
+import { EmptyState, PanelTitle } from '../components/cards';
+import { TimerControl } from '../components/timer/TimerControl';
 import { colleagueName, customerName, elapsedTimerLabel, projectName, statusClass, ticketTitle, todayPlus } from '../lib/view-helpers';
 import type { ActiveTimer, TimerStartOptions } from './types';
 
@@ -676,116 +677,6 @@ function GroupTable({
   );
 }
 
-/* ───────── Exported sub-components (unchanged public API) ───────── */
-export function TimerSavePreview({ data, activeTimer, now, compact = false }: { data: AppData; activeTimer: ActiveTimer; now: number; compact?: boolean }) {
-  const roundedHours = roundedTimerHours(activeTimer.startedAt, now);
-  const impact = timeEntryImpactPreview(data, {
-    projectId: activeTimer.projectId,
-    ticketId: activeTimer.ticketId,
-    colleagueId: activeTimer.colleagueId,
-    date: todayPlus(0),
-    hours: roundedHours,
-    billable: activeTimer.billable,
-    note: activeTimer.note,
-  });
-  return (
-    <div className={compact ? 'timerSavePreview compact' : 'timerSavePreview'}>
-      <span><strong>{impact.hours}h</strong><small>will be saved</small></span>
-      <span><strong>{activeTimer.billable ? formatCurrency(impact.revenue) : 'Internal'}</strong><small>{activeTimer.billable ? 'projected revenue' : 'non-billable'}</small></span>
-      <span><strong>{impact.estimateUsedAfter}% estimate</strong><small>{impact.deliverySignalAfter} after save</small></span>
-      <span><strong>{colleagueName(data, activeTimer.colleagueId)}</strong><small>{activeTimer.note}</small></span>
-    </div>
-  );
-}
-
-export function TimerStartPreview({ data, projectId, ticketId, colleagueId, billable, note }: { data: AppData; projectId: string; ticketId: string; colleagueId: string; billable: boolean; note: string }) {
-  if (!projectId || !colleagueId) return null;
-  const impact = timeEntryImpactPreview(data, { projectId, ticketId, colleagueId, date: todayPlus(0), hours: 0.25, billable, note });
-  return (
-    <div className="timerStartPreview" aria-label="Timer start impact preview">
-      <span><strong>{projectName(data, projectId)}</strong><small>{ticketId ? ticketTitle(data, ticketId) : impact.needsTicket ? 'No ticket linked yet' : 'Project-level time'}</small></span>
-      <span><strong>{billable ? formatCurrency(impact.revenue) : 'Internal'}</strong><small>first 15 min impact</small></span>
-      <span><strong>{impact.estimateUsedAfter}% estimate</strong><small>{impact.ticketEstimateUsedAfter === null ? `${impact.budgetUsedAfter}% budget after first save` : `${impact.ticketEstimateUsedAfter}% ticket estimate`}</small></span>
-    </div>
-  );
-}
-
-export function TimerControl({ data, activeTimer, now, onStartTimer, onStopTimer, onReviewTimer, onCancelTimer }: { data: AppData; activeTimer: ActiveTimer | null; now: number; onStartTimer: (projectId: string, ticketId?: string, options?: TimerStartOptions) => void; onStopTimer: () => void; onReviewTimer: () => void; onCancelTimer: () => void }) {
-  const [projectId, setProjectId] = useState(data.projects[0]?.id ?? '');
-  const [ticketId, setTicketId] = useState('');
-  const [colleagueId, setColleagueId] = useState(data.projects[0]?.leadId ?? data.colleagues[0]?.id ?? '');
-  const [billable, setBillable] = useState(true);
-  const [note, setNote] = useState('');
-  const projectTickets = data.tickets.filter((ticket) => ticket.projectId === projectId);
-  const selectedTicketId = projectTickets.some((ticket) => ticket.id === ticketId) ? ticketId : '';
-  const defaultNote = selectedTicketId ? `Timer: ${ticketTitle(data, selectedTicketId)}` : `Timer: ${projectName(data, projectId)}`;
-  const resolvedNote = note || defaultNote;
-
-  if (activeTimer) {
-    return (
-      <section className="timerControl running">
-        <TimerReset size={20} />
-        <div>
-          <p className="eyebrow">Timer running</p>
-          <strong>{elapsedTimerLabel(activeTimer.startedAt, now)} · rounds to {roundedTimerHours(activeTimer.startedAt, now)}h</strong>
-          <span>{projectName(data, activeTimer.projectId)} · {ticketTitle(data, activeTimer.ticketId)} · {colleagueName(data, activeTimer.colleagueId)} · {activeTimer.billable ? 'Billable' : 'Internal'}</span>
-          <TimerSavePreview data={data} activeTimer={activeTimer} now={now} />
-        </div>
-        <button onClick={onStopTimer}>Stop and save</button>
-        <button className="ghost" onClick={onReviewTimer}>Stop &amp; edit</button>
-        <button className="ghost" onClick={onCancelTimer}>Discard</button>
-      </section>
-    );
-  }
-
-  return (
-    <section className="timerControl">
-      <TimerReset size={20} />
-      <div>
-        <p className="eyebrow">Start/stop timer</p>
-        <strong>Track live work before it becomes a timesheet entry.</strong>
-        <span>Choose project, ticket, person, billable status, and note before the timer starts.</span>
-        <TimerStartPreview data={data} projectId={projectId} ticketId={selectedTicketId} colleagueId={colleagueId} billable={billable} note={resolvedNote} />
-      </div>
-      <label>Project
-        <select value={projectId} onChange={(event) => {
-          const nextProjectId = event.target.value;
-          setProjectId(nextProjectId);
-          setTicketId('');
-          setColleagueId(byId(data.projects, nextProjectId)?.leadId ?? data.colleagues[0]?.id ?? '');
-        }}>
-          {data.projects.map((project) => <option value={project.id} key={project.id}>{project.name}</option>)}
-        </select>
-      </label>
-      <label>Ticket
-        <select value={selectedTicketId} onChange={(event) => {
-          const nextTicketId = event.target.value;
-          setTicketId(nextTicketId);
-          const ticket = byId(data.tickets, nextTicketId);
-          if (ticket?.assigneeId) setColleagueId(ticket.assigneeId);
-        }}>
-          <option value="">No ticket</option>
-          {projectTickets.map((ticket) => <option value={ticket.id} key={ticket.id}>{ticket.title}</option>)}
-        </select>
-      </label>
-      <label>Person
-        <select value={colleagueId} onChange={(event) => setColleagueId(event.target.value)}>
-          {data.colleagues.map((person) => <option value={person.id} key={person.id}>{person.name}</option>)}
-        </select>
-      </label>
-      <label>Note
-        <input value={note} placeholder={defaultNote} onChange={(event) => setNote(event.target.value)} />
-      </label>
-      <label className="timerBillable">
-        <input type="checkbox" checked={billable} onChange={(event) => setBillable(event.target.checked)} />Billable
-      </label>
-      <button disabled={!projectId || !colleagueId} onClick={() => onStartTimer(projectId, selectedTicketId, { colleagueId, billable, note: resolvedNote })}>
-        <Clock3 size={16} />Start timer
-      </button>
-    </section>
-  );
-}
-
 export function TimeRow({ data, entry, onEdit, onDelete, onResume, resumeDisabled = false }: { data: AppData; entry: TimeEntry; onEdit?: (entryId: string) => void; onDelete?: (entryId: string) => void; onResume?: (entry: TimeEntry) => void; resumeDisabled?: boolean }) {
   return (
     <div className="tv-entry-row">
@@ -807,3 +698,4 @@ export function TimeRow({ data, entry, onEdit, onDelete, onResume, resumeDisable
     </div>
   );
 }
+

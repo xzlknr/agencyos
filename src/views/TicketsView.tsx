@@ -2,7 +2,7 @@ import type { AppData, Ticket, TicketStatus } from '../domain';
 import { ticketDeliverySignal, ticketEstimateUsedPercent, ticketLoggedHours, ticketStatuses } from '../domain';
 import { Clock3 } from 'lucide-react';
 import type { DragEvent } from 'react';
-import { PanelTitle, EmptyState } from '../App';
+import { PanelTitle, EmptyState } from '../components/cards';
 import { colleagueName, projectName, statusClass } from '../lib/view-helpers';
 import type { ActiveTimer } from './types';
 
