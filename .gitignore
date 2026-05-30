@@ -10,3 +10,7 @@ memory/.dreams/
 
 .env*
 !.env.example
+
+# Local SQLite dev database
+prisma/dev.db
+prisma/dev.db-journal
