@@ -861,3 +861,309 @@ describe('Toggl-grade time tracking primitives', () => {
     });
   });
 });
+
+// ============================================================================
+// Kanban-board depth tests
+// ============================================================================
+import {
+  KANBAN_STATUSES,
+  checkWipLimit,
+  evaluateBoardPolicies,
+  groupTicketsBySwimlane,
+  isBlocked,
+  unblockChain,
+  blockingImpact,
+  ticketAgeInColumn,
+  staleTicketsByColumn,
+  cycleTime,
+  cycleTimeStats,
+  reorderTicketInColumn,
+  moveAcrossColumns,
+  kanbanColumnHealth,
+} from './domain';
+import type { KanbanTicket, KanbanColumnPolicy, StatusChangeLogEntry } from './domain';
+
+function kanbanTicket(overrides: Partial<KanbanTicket> & { id: string }): KanbanTicket {
+  return {
+    id: overrides.id,
+    projectId: 'proj-1',
+    title: overrides.id,
+    description: '',
+    assigneeId: 'col-1',
+    status: 'Todo',
+    priority: 'Medium',
+    estimateHours: 2,
+    dueDate: '2026-06-01',
+    ...overrides,
+  };
+}
+
+const KANBAN_DAY = 24 * 60 * 60 * 1000;
+
+describe('Kanban WIP limits', () => {
+  const tickets: KanbanTicket[] = [
+    kanbanTicket({ id: 't1', status: 'In progress' }),
+    kanbanTicket({ id: 't2', status: 'In progress' }),
+    kanbanTicket({ id: 't3', status: 'In progress', priority: 'Urgent' }),
+    kanbanTicket({ id: 't4', status: 'Todo' }),
+  ];
+
+  it('reports current vs limit and over-limit state', () => {
+    const r = checkWipLimit(tickets, { status: 'In progress', wipLimit: 2 });
+    expect(r.current).toBe(3);
+    expect(r.limit).toBe(2);
+    expect(r.isOverLimit).toBe(true);
+  });
+
+  it('honors exempt priorities when counting', () => {
+    const r = checkWipLimit(tickets, { status: 'In progress', wipLimit: 2, exemptPriorities: ['Urgent'] });
+    expect(r.current).toBe(2);
+    expect(r.isOverLimit).toBe(false);
+  });
+
+  it('flags wouldExceed for a new candidate', () => {
+    const candidate = kanbanTicket({ id: 't-new', status: 'In progress' });
+    const r = checkWipLimit(tickets, { status: 'In progress', wipLimit: 3 }, candidate);
+    expect(r.wouldExceed).toBe(true);
+  });
+
+  it('sets exemptApplied when candidate is exempt priority', () => {
+    const candidate = kanbanTicket({ id: 't-new', status: 'In progress', priority: 'Urgent' });
+    const r = checkWipLimit(tickets, { status: 'In progress', wipLimit: 1, exemptPriorities: ['Urgent'] }, candidate);
+    expect(r.exemptApplied).toBe(true);
+    expect(r.wouldExceed).toBe(false);
+  });
+
+  it('evaluateBoardPolicies returns per-column checks and blocked moves', () => {
+    const policies: KanbanColumnPolicy[] = [
+      { status: 'In progress', wipLimit: 2 },
+      { status: 'Review', wipLimit: 1 },
+    ];
+    const r = evaluateBoardPolicies(tickets, policies);
+    expect(KANBAN_STATUSES.every((s) => r.perColumn[s] !== undefined)).toBe(true);
+    expect(r.perColumn['In progress'].isOverLimit).toBe(true);
+    expect(r.blockedMoves.some((m) => m.toStatus === 'In progress')).toBe(true);
+    expect(r.blockedMoves.find((m) => m.toStatus === 'In progress')!.reason).toBe('wip-limit');
+  });
+});
+
+describe('Kanban swimlanes', () => {
+  const tickets: KanbanTicket[] = [
+    kanbanTicket({ id: 't1', assigneeId: 'col-a', priority: 'High', projectId: 'p-1', dueDate: '2026-06-01' }),
+    kanbanTicket({ id: 't2', assigneeId: 'col-b', priority: 'Urgent', projectId: 'p-1', dueDate: '2026-06-08' }),
+    kanbanTicket({ id: 't3', assigneeId: 'col-a', priority: 'Low', projectId: 'p-2', dueDate: '' }),
+  ];
+  const data = {
+    colleagues: [
+      { id: 'col-a', name: 'Aria', role: 'eng', capacity: 40, billableRate: 120, active: true },
+      { id: 'col-b', name: 'Bram', role: 'eng', capacity: 40, billableRate: 110, active: true },
+    ],
+    projects: [
+      { id: 'p-1', name: 'Atlas', customerId: 'c-1', leadId: 'col-a', status: 'Active' as const, budget: 1000, hourlyRate: 100, startDate: '', endDate: '', summary: '', memberIds: [] },
+      { id: 'p-2', name: 'Beacon', customerId: 'c-2', leadId: 'col-b', status: 'Active' as const, budget: 1000, hourlyRate: 100, startDate: '', endDate: '', summary: '', memberIds: [] },
+    ],
+    customers: [
+      { id: 'c-1', name: 'Acme', segment: '', owner: '', health: 'Healthy' as const, revenueTarget: 0 },
+      { id: 'c-2', name: 'Beta', segment: '', owner: '', health: 'Healthy' as const, revenueTarget: 0 },
+    ],
+  };
+
+  it('groups by assignee with colleague names', () => {
+    const lanes = groupTicketsBySwimlane(tickets, 'assignee', data);
+    expect(lanes.map((l) => l.laneLabel)).toEqual(['Aria', 'Bram']);
+    expect(lanes[0].tickets.map((t) => t.id)).toEqual(['t1', 't3']);
+  });
+
+  it('groups by priority in canonical order', () => {
+    const lanes = groupTicketsBySwimlane(tickets, 'priority');
+    expect(lanes.map((l) => l.laneLabel)).toEqual(['Urgent', 'High', 'Low']);
+  });
+
+  it('groups by project name', () => {
+    const lanes = groupTicketsBySwimlane(tickets, 'project', data);
+    expect(lanes.map((l) => l.laneLabel)).toEqual(['Atlas', 'Beacon']);
+  });
+
+  it('groups by customer via project', () => {
+    const lanes = groupTicketsBySwimlane(tickets, 'customer', data);
+    expect(lanes.map((l) => l.laneLabel).sort()).toEqual(['Acme', 'Beta']);
+  });
+
+  it('groups by ISO due-week with empties bucketed last', () => {
+    const lanes = groupTicketsBySwimlane(tickets, 'dueWeek');
+    const last = lanes[lanes.length - 1];
+    expect(last.laneLabel).toBe('No due date');
+  });
+});
+
+describe('Kanban blocking', () => {
+  const all: KanbanTicket[] = [
+    kanbanTicket({ id: 'a' }),
+    kanbanTicket({ id: 'b', blockedBy: ['a'] }),
+    kanbanTicket({ id: 'c', blockedBy: ['b'] }),
+    kanbanTicket({ id: 'd', blockedBy: ['a'], status: 'Done' }),
+  ];
+
+  it('isBlocked reports unresolved blockers', () => {
+    const r = isBlocked(all[1], all);
+    expect(r.blocked).toBe(true);
+    expect(r.unresolvedBlockers).toEqual(['a']);
+  });
+
+  it('isBlocked treats Done blockers as resolved', () => {
+    const all2 = all.map((t) => (t.id === 'a' ? { ...t, status: 'Done' as const } : t));
+    expect(isBlocked(all2[1], all2).blocked).toBe(false);
+  });
+
+  it('unblockChain returns transitive blockers', () => {
+    expect(unblockChain('c', all).sort()).toEqual(['a', 'b']);
+  });
+
+  it('blockingImpact lists direct and transitive blocked tickets', () => {
+    const impact = blockingImpact('a', all);
+    expect(impact.directBlocked).toContain('b');
+    expect(impact.transitiveBlocked).toContain('c');
+    expect(impact.totalHoursStuck).toBeGreaterThan(0);
+  });
+
+  it('blockingImpact excludes Done tickets from hoursStuck', () => {
+    const impact = blockingImpact('a', all);
+    // 'd' is Done; only b and c (2h each) count
+    expect(impact.totalHoursStuck).toBe(4);
+  });
+});
+
+describe('Kanban ticket age & staleness', () => {
+  const now = new Date('2026-06-10T00:00:00Z').getTime();
+
+  it('computes age in days and hours', () => {
+    const t = kanbanTicket({ id: 't1' });
+    const age = ticketAgeInColumn(t, now - 3 * KANBAN_DAY, now);
+    expect(age.days).toBe(3);
+    expect(age.hours).toBe(72);
+    expect(age.isStale).toBe(false);
+  });
+
+  it('flags stale when > threshold and not Done', () => {
+    const t = kanbanTicket({ id: 't1' });
+    const age = ticketAgeInColumn(t, now - 10 * KANBAN_DAY, now);
+    expect(age.isStale).toBe(true);
+  });
+
+  it('never marks Done tickets stale', () => {
+    const t = kanbanTicket({ id: 't1', status: 'Done' });
+    const age = ticketAgeInColumn(t, now - 30 * KANBAN_DAY, now);
+    expect(age.isStale).toBe(false);
+  });
+
+  it('staleTicketsByColumn buckets by current status', () => {
+    const tickets: KanbanTicket[] = [
+      kanbanTicket({ id: 't1', status: 'Review' }),
+      kanbanTicket({ id: 't2', status: 'In progress' }),
+      kanbanTicket({ id: 't3', status: 'Done' }),
+    ];
+    const log: StatusChangeLogEntry[] = [
+      { ticketId: 't1', status: 'Review', at: now - 9 * KANBAN_DAY },
+      { ticketId: 't2', status: 'In progress', at: now - 2 * KANBAN_DAY },
+      { ticketId: 't3', status: 'Done', at: now - 20 * KANBAN_DAY },
+    ];
+    const r = staleTicketsByColumn(tickets, log, now, 7);
+    expect(r['Review'].map((t) => t.id)).toEqual(['t1']);
+    expect(r['In progress']).toEqual([]);
+    expect(r['Done']).toEqual([]);
+  });
+});
+
+describe('Kanban cycle/lead time', () => {
+  const base = new Date('2026-06-01T00:00:00Z').getTime();
+  const log: StatusChangeLogEntry[] = [
+    { ticketId: 't1', status: 'Backlog', at: base },
+    { ticketId: 't1', status: 'Todo', at: base + 1 * KANBAN_DAY },
+    { ticketId: 't1', status: 'In progress', at: base + 2 * KANBAN_DAY },
+    { ticketId: 't1', status: 'Review', at: base + 4 * KANBAN_DAY },
+    { ticketId: 't1', status: 'Done', at: base + 5 * KANBAN_DAY },
+    { ticketId: 't2', status: 'Todo', at: base },
+    { ticketId: 't2', status: 'In progress', at: base + 1 * KANBAN_DAY },
+    { ticketId: 't2', status: 'Done', at: base + 3 * KANBAN_DAY },
+  ];
+
+  it('computes lead and cycle time per ticket', () => {
+    const r = cycleTime(log, 't1');
+    expect(r.leadTimeMs).toBe(5 * KANBAN_DAY);
+    expect(r.cycleTimeMs).toBe(4 * KANBAN_DAY);
+    expect(r.perStatusMs['In progress']).toBe(2 * KANBAN_DAY);
+  });
+
+  it('returns nulls for unfinished tickets', () => {
+    const partial: StatusChangeLogEntry[] = [{ ticketId: 'x', status: 'Todo', at: base }];
+    const r = cycleTime(partial, 'x');
+    expect(r.leadTimeMs).toBeNull();
+    expect(r.cycleTimeMs).toBeNull();
+  });
+
+  it('aggregates median and p90 across tickets', () => {
+    const stats = cycleTimeStats(log);
+    expect(stats.sampleSize).toBe(2);
+    expect(stats.medianLeadTimeMs).not.toBeNull();
+    expect(stats.p90LeadTimeMs).not.toBeNull();
+  });
+
+  it('respects filter predicate', () => {
+    const stats = cycleTimeStats(log, (id) => id === 't1');
+    expect(stats.sampleSize).toBe(1);
+    expect(stats.medianLeadTimeMs).toBe(5 * KANBAN_DAY);
+  });
+});
+
+describe('Kanban reorder utilities', () => {
+  const tickets: KanbanTicket[] = [
+    kanbanTicket({ id: 'a', status: 'Todo' }),
+    kanbanTicket({ id: 'b', status: 'Todo' }),
+    kanbanTicket({ id: 'c', status: 'In progress' }),
+    kanbanTicket({ id: 'd', status: 'In progress' }),
+  ];
+
+  it('reorders within a column before a target', () => {
+    const r = reorderTicketInColumn(tickets, 'b', 'a', 'Todo');
+    expect(r.map((t) => t.id)).toEqual(['b', 'a', 'c', 'd']);
+  });
+
+  it('moves across columns and appends at end if no before', () => {
+    const r = moveAcrossColumns(tickets, 'a', 'In progress');
+    expect(r.map((t) => t.id)).toEqual(['b', 'c', 'd', 'a']);
+    expect(r.find((t) => t.id === 'a')!.status).toBe('In progress');
+  });
+
+  it('moves across columns and inserts before target', () => {
+    const r = moveAcrossColumns(tickets, 'a', 'In progress', 'd');
+    expect(r.map((t) => t.id)).toEqual(['b', 'c', 'a', 'd']);
+  });
+
+  it('returns input unchanged for unknown ticket id', () => {
+    expect(reorderTicketInColumn(tickets, 'zzz', undefined, 'Todo')).toBe(tickets);
+  });
+});
+
+describe('Kanban column health', () => {
+  const now = new Date('2026-06-10T00:00:00Z').getTime();
+  const tickets: KanbanTicket[] = [
+    kanbanTicket({ id: 't1', status: 'In progress' }),
+    kanbanTicket({ id: 't2', status: 'In progress' }),
+    kanbanTicket({ id: 't3', status: 'Review', blockedBy: ['t1'] }),
+    kanbanTicket({ id: 't4', status: 'Done' }),
+  ];
+  const log: StatusChangeLogEntry[] = [
+    { ticketId: 't1', status: 'In progress', at: now - 10 * KANBAN_DAY },
+    { ticketId: 't2', status: 'In progress', at: now - 2 * KANBAN_DAY },
+    { ticketId: 't3', status: 'Review', at: now - 1 * KANBAN_DAY },
+  ];
+
+  it('summarises count, pressure, stale, oldest, blocked', () => {
+    const r = kanbanColumnHealth(tickets, [{ status: 'In progress', wipLimit: 2 }], log, now);
+    expect(r['In progress'].count).toBe(2);
+    expect(r['In progress'].wipPressure).toBe(1);
+    expect(r['In progress'].staleCount).toBe(1);
+    expect(r['In progress'].oldestDays).toBeGreaterThanOrEqual(10);
+    expect(r['Review'].blockedCount).toBe(1);
+  });
+});

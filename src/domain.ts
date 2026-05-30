@@ -1402,3 +1402,453 @@ export function roundHoursToIncrement(
   const rounded = mode === 'up' ? Math.ceil(ratio) : mode === 'down' ? Math.floor(ratio) : Math.round(ratio);
   return Math.round(rounded * step * 1_000_000) / 1_000_000;
 }
+
+// ============================================================================
+// Kanban-board depth — pure selectors & helpers (no UI dependencies).
+// All additive. Existing `Ticket` is extended structurally via `KanbanTicket`
+// so callers may attach optional `blockedBy` / `blockedReason` without
+// disturbing the original `Ticket` type.
+// ============================================================================
+
+export const KANBAN_STATUSES: TicketStatus[] = ['Backlog', 'Todo', 'In progress', 'Review', 'Done'];
+
+export type KanbanTicket = Ticket & {
+  blockedBy?: string[];
+  blockedReason?: string;
+};
+
+export type KanbanColumnPolicy = {
+  status: TicketStatus;
+  wipLimit?: number;
+  exemptPriorities?: TicketPriority[];
+};
+
+export type WipLimitCheck = {
+  status: TicketStatus;
+  current: number;
+  limit: number | null;
+  isOverLimit: boolean;
+  wouldExceed: boolean;
+  exemptApplied: boolean;
+};
+
+export type BlockedMove = {
+  ticketId: string;
+  toStatus: TicketStatus;
+  reason: 'wip-limit';
+  current: number;
+  limit: number;
+};
+
+export type BoardPolicyEvaluation = {
+  perColumn: Record<TicketStatus, WipLimitCheck>;
+  blockedMoves: BlockedMove[];
+};
+
+function countByStatus(tickets: KanbanTicket[], status: TicketStatus, exempt?: TicketPriority[]): number {
+  return tickets.filter((t) => t.status === status && !(exempt && exempt.includes(t.priority))).length;
+}
+
+export function checkWipLimit(
+  tickets: KanbanTicket[],
+  policy: KanbanColumnPolicy,
+  candidate?: KanbanTicket,
+): WipLimitCheck {
+  const exempt = policy.exemptPriorities ?? [];
+  const current = countByStatus(tickets, policy.status, exempt);
+  const limit = policy.wipLimit ?? null;
+  const candidateCountsTowardLimit =
+    candidate !== undefined &&
+    candidate.status === policy.status &&
+    !exempt.includes(candidate.priority) &&
+    !tickets.some((t) => t.id === candidate.id);
+  const wouldExceed = limit !== null && candidateCountsTowardLimit && current + 1 > limit;
+  const exemptApplied =
+    candidate !== undefined && exempt.includes(candidate.priority) && candidate.status === policy.status;
+  return {
+    status: policy.status,
+    current,
+    limit,
+    isOverLimit: limit !== null && current > limit,
+    wouldExceed,
+    exemptApplied,
+  };
+}
+
+export function evaluateBoardPolicies(
+  tickets: KanbanTicket[],
+  policies: KanbanColumnPolicy[],
+): BoardPolicyEvaluation {
+  const perColumn = {} as Record<TicketStatus, WipLimitCheck>;
+  const blockedMoves: BlockedMove[] = [];
+  for (const status of KANBAN_STATUSES) {
+    const policy = policies.find((p) => p.status === status) ?? { status };
+    perColumn[status] = checkWipLimit(tickets, policy);
+  }
+  for (const policy of policies) {
+    if (policy.wipLimit === undefined) continue;
+    const check = perColumn[policy.status];
+    if (check.limit !== null && check.current >= check.limit) {
+      for (const ticket of tickets) {
+        if (ticket.status === policy.status) continue;
+        if (policy.exemptPriorities?.includes(ticket.priority)) continue;
+        blockedMoves.push({
+          ticketId: ticket.id,
+          toStatus: policy.status,
+          reason: 'wip-limit',
+          current: check.current,
+          limit: check.limit,
+        });
+      }
+    }
+  }
+  return { perColumn, blockedMoves };
+}
+
+// ---- Swimlanes -------------------------------------------------------------
+
+export type SwimlaneKey = 'assignee' | 'priority' | 'project' | 'customer' | 'dueWeek';
+
+export type Swimlane = {
+  laneKey: string;
+  laneLabel: string;
+  tickets: KanbanTicket[];
+};
+
+const PRIORITY_ORDER: TicketPriority[] = ['Urgent', 'High', 'Medium', 'Low'];
+
+function isoWeekKey(dateStr: string): { key: string; label: string } {
+  if (!dateStr) return { key: 'zzz-no-due', label: 'No due date' };
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return { key: 'zzz-no-due', label: 'No due date' };
+  const tmp = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = tmp.getUTCDay() || 7;
+  tmp.setUTCDate(tmp.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(((tmp.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  const key = `${tmp.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+  return { key, label: key };
+}
+
+export function groupTicketsBySwimlane(
+  tickets: KanbanTicket[],
+  lane: SwimlaneKey,
+  data?: Pick<AppData, 'colleagues' | 'projects' | 'customers'>,
+): Swimlane[] {
+  const buckets = new Map<string, { label: string; tickets: KanbanTicket[]; sortKey: string }>();
+  const push = (key: string, label: string, sortKey: string, ticket: KanbanTicket) => {
+    const existing = buckets.get(key);
+    if (existing) existing.tickets.push(ticket);
+    else buckets.set(key, { label, sortKey, tickets: [ticket] });
+  };
+
+  for (const ticket of tickets) {
+    if (lane === 'assignee') {
+      const c = data?.colleagues.find((x) => x.id === ticket.assigneeId);
+      const key = ticket.assigneeId || 'zzz-unassigned';
+      const label = c?.name ?? (ticket.assigneeId ? ticket.assigneeId : 'Unassigned');
+      push(key, label, label.toLowerCase(), ticket);
+    } else if (lane === 'priority') {
+      const idx = PRIORITY_ORDER.indexOf(ticket.priority);
+      push(ticket.priority, ticket.priority, String(idx === -1 ? 99 : idx).padStart(2, '0'), ticket);
+    } else if (lane === 'project') {
+      const p = data?.projects.find((x) => x.id === ticket.projectId);
+      const key = ticket.projectId || 'zzz-no-project';
+      const label = p?.name ?? ticket.projectId ?? 'No project';
+      push(key, label, label.toLowerCase(), ticket);
+    } else if (lane === 'customer') {
+      const project = data?.projects.find((x) => x.id === ticket.projectId);
+      const customer = project ? data?.customers.find((x) => x.id === project.customerId) : undefined;
+      const key = customer?.id ?? 'zzz-no-customer';
+      const label = customer?.name ?? 'No customer';
+      push(key, label, label.toLowerCase(), ticket);
+    } else {
+      const { key, label } = isoWeekKey(ticket.dueDate);
+      push(key, label, key, ticket);
+    }
+  }
+
+  return [...buckets.entries()]
+    .map(([laneKey, v]) => ({ laneKey, laneLabel: v.label, tickets: v.tickets, _sortKey: v.sortKey }))
+    .sort((a, b) => (a._sortKey < b._sortKey ? -1 : a._sortKey > b._sortKey ? 1 : 0))
+    .map(({ _sortKey, ...rest }) => rest);
+}
+
+// ---- Blocked tickets -------------------------------------------------------
+
+export type BlockedInfo = {
+  blocked: boolean;
+  unresolvedBlockers: string[];
+};
+
+export function isBlocked(ticket: KanbanTicket, allTickets: KanbanTicket[]): BlockedInfo {
+  const blockedBy = ticket.blockedBy ?? [];
+  const unresolved = blockedBy.filter((id) => {
+    const blocker = allTickets.find((t) => t.id === id);
+    return !blocker || blocker.status !== 'Done';
+  });
+  return { blocked: unresolved.length > 0, unresolvedBlockers: unresolved };
+}
+
+export function unblockChain(ticketId: string, allTickets: KanbanTicket[]): string[] {
+  const map = new Map(allTickets.map((t) => [t.id, t] as const));
+  const visited = new Set<string>();
+  const result: string[] = [];
+  const visit = (id: string) => {
+    const ticket = map.get(id);
+    if (!ticket) return;
+    for (const blockerId of ticket.blockedBy ?? []) {
+      if (visited.has(blockerId)) continue;
+      visited.add(blockerId);
+      visit(blockerId);
+      result.push(blockerId);
+    }
+  };
+  visit(ticketId);
+  return result;
+}
+
+export type BlockingImpact = {
+  directBlocked: string[];
+  transitiveBlocked: string[];
+  totalHoursStuck: number;
+};
+
+export function blockingImpact(ticketId: string, allTickets: KanbanTicket[]): BlockingImpact {
+  const direct = allTickets.filter((t) => (t.blockedBy ?? []).includes(ticketId)).map((t) => t.id);
+  const seen = new Set<string>(direct);
+  const queue = [...direct];
+  while (queue.length) {
+    const next = queue.shift()!;
+    for (const t of allTickets) {
+      if ((t.blockedBy ?? []).includes(next) && !seen.has(t.id) && t.id !== ticketId) {
+        seen.add(t.id);
+        queue.push(t.id);
+      }
+    }
+  }
+  const transitive = [...seen];
+  const totalHoursStuck = transitive
+    .map((id) => allTickets.find((t) => t.id === id))
+    .filter((t): t is KanbanTicket => !!t && t.status !== 'Done')
+    .reduce((sum, t) => sum + (t.estimateHours ?? 0), 0);
+  return { directBlocked: direct, transitiveBlocked: transitive, totalHoursStuck };
+}
+
+// ---- Ticket age & staleness -----------------------------------------------
+
+export type TicketAge = {
+  days: number;
+  hours: number;
+  isStale: boolean;
+};
+
+const MS_PER_HOUR_KANBAN = 1000 * 60 * 60;
+const MS_PER_DAY_KANBAN = MS_PER_HOUR_KANBAN * 24;
+
+export function ticketAgeInColumn(
+  ticket: KanbanTicket,
+  statusChangedAt: string | number | Date,
+  now: string | number | Date,
+  thresholdDays = 7,
+): TicketAge {
+  const changed = new Date(statusChangedAt).getTime();
+  const at = new Date(now).getTime();
+  const diff = Math.max(0, at - changed);
+  const days = Math.floor(diff / MS_PER_DAY_KANBAN);
+  const hours = Math.floor(diff / MS_PER_HOUR_KANBAN);
+  const isStale = ticket.status !== 'Done' && days > thresholdDays;
+  return { days, hours, isStale };
+}
+
+export type StatusChangeLogEntry = {
+  ticketId: string;
+  status: TicketStatus;
+  at: string | number | Date;
+};
+
+function latestStatusChange(log: StatusChangeLogEntry[], ticketId: string, status: TicketStatus): number | null {
+  let latest: number | null = null;
+  for (const entry of log) {
+    if (entry.ticketId !== ticketId || entry.status !== status) continue;
+    const t = new Date(entry.at).getTime();
+    if (latest === null || t > latest) latest = t;
+  }
+  return latest;
+}
+
+export function staleTicketsByColumn(
+  tickets: KanbanTicket[],
+  statusChangeLog: StatusChangeLogEntry[],
+  now: string | number | Date,
+  thresholdDays = 7,
+): Record<TicketStatus, KanbanTicket[]> {
+  const result = {} as Record<TicketStatus, KanbanTicket[]>;
+  for (const s of KANBAN_STATUSES) result[s] = [];
+  const nowMs = new Date(now).getTime();
+  for (const ticket of tickets) {
+    if (ticket.status === 'Done') continue;
+    const changedAt = latestStatusChange(statusChangeLog, ticket.id, ticket.status);
+    if (changedAt === null) continue;
+    const days = Math.floor((nowMs - changedAt) / MS_PER_DAY_KANBAN);
+    if (days > thresholdDays) result[ticket.status].push(ticket);
+  }
+  return result;
+}
+
+// ---- Cycle time / lead time ------------------------------------------------
+
+export type CycleTimeResult = {
+  leadTimeMs: number | null;
+  cycleTimeMs: number | null;
+  perStatusMs: Record<TicketStatus, number>;
+};
+
+export function cycleTime(log: StatusChangeLogEntry[], ticketId: string): CycleTimeResult {
+  const entries = log
+    .filter((e) => e.ticketId === ticketId)
+    .map((e) => ({ status: e.status, at: new Date(e.at).getTime() }))
+    .sort((a, b) => a.at - b.at);
+
+  const perStatusMs = {} as Record<TicketStatus, number>;
+  for (const s of KANBAN_STATUSES) perStatusMs[s] = 0;
+
+  for (let i = 0; i < entries.length - 1; i += 1) {
+    const dur = entries[i + 1].at - entries[i].at;
+    perStatusMs[entries[i].status] += dur;
+  }
+
+  const firstCreation = entries[0]?.at ?? null;
+  const doneEntry = entries.find((e) => e.status === 'Done') ?? null;
+  const firstActive = entries.find((e) => e.status === 'In progress' || e.status === 'Todo') ?? null;
+
+  const leadTimeMs = firstCreation !== null && doneEntry ? doneEntry.at - firstCreation : null;
+  const cycleTimeMs = firstActive && doneEntry ? doneEntry.at - firstActive.at : null;
+
+  return { leadTimeMs, cycleTimeMs, perStatusMs };
+}
+
+export type CycleTimeStats = {
+  medianLeadTimeMs: number | null;
+  p90LeadTimeMs: number | null;
+  medianCycleTimeMs: number | null;
+  p90CycleTimeMs: number | null;
+  sampleSize: number;
+};
+
+function kanbanPercentile(sorted: number[], p: number): number | null {
+  if (!sorted.length) return null;
+  if (sorted.length === 1) return sorted[0];
+  const idx = (sorted.length - 1) * p;
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  if (lo === hi) return sorted[lo];
+  const frac = idx - lo;
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * frac;
+}
+
+export function cycleTimeStats(
+  log: StatusChangeLogEntry[],
+  filter?: (ticketId: string) => boolean,
+): CycleTimeStats {
+  const ticketIds = [...new Set(log.map((e) => e.ticketId))].filter((id) => !filter || filter(id));
+  const leads: number[] = [];
+  const cycles: number[] = [];
+  for (const id of ticketIds) {
+    const r = cycleTime(log, id);
+    if (r.leadTimeMs !== null) leads.push(r.leadTimeMs);
+    if (r.cycleTimeMs !== null) cycles.push(r.cycleTimeMs);
+  }
+  leads.sort((a, b) => a - b);
+  cycles.sort((a, b) => a - b);
+  return {
+    medianLeadTimeMs: kanbanPercentile(leads, 0.5),
+    p90LeadTimeMs: kanbanPercentile(leads, 0.9),
+    medianCycleTimeMs: kanbanPercentile(cycles, 0.5),
+    p90CycleTimeMs: kanbanPercentile(cycles, 0.9),
+    sampleSize: ticketIds.length,
+  };
+}
+
+// ---- Reorder utilities -----------------------------------------------------
+
+export function reorderTicketInColumn<T extends KanbanTicket>(
+  tickets: T[],
+  ticketId: string,
+  beforeTicketId: string | undefined,
+  status: TicketStatus,
+): T[] {
+  const moving = tickets.find((t) => t.id === ticketId);
+  if (!moving) return tickets;
+  const updated = { ...moving, status } as T;
+  const others = tickets.filter((t) => t.id !== ticketId);
+  const next = [...others];
+  if (beforeTicketId) {
+    const idx = next.findIndex((t) => t.id === beforeTicketId);
+    if (idx >= 0) {
+      next.splice(idx, 0, updated);
+      return next;
+    }
+  }
+  let lastInCol = -1;
+  for (let i = next.length - 1; i >= 0; i -= 1) {
+    if (next[i].status === status) { lastInCol = i; break; }
+  }
+  next.splice(lastInCol + 1, 0, updated);
+  return next;
+}
+
+export function moveAcrossColumns<T extends KanbanTicket>(
+  tickets: T[],
+  ticketId: string,
+  newStatus: TicketStatus,
+  beforeTicketId?: string,
+): T[] {
+  return reorderTicketInColumn(tickets, ticketId, beforeTicketId, newStatus);
+}
+
+// ---- Column health summary -------------------------------------------------
+
+export type ColumnHealth = {
+  count: number;
+  wipPressure: number;
+  staleCount: number;
+  oldestDays: number;
+  blockedCount: number;
+};
+
+export function kanbanColumnHealth(
+  tickets: KanbanTicket[],
+  policies: KanbanColumnPolicy[],
+  statusChangeLog: StatusChangeLogEntry[],
+  now: string | number | Date,
+  thresholdDays = 7,
+): Record<TicketStatus, ColumnHealth> {
+  const nowMs = new Date(now).getTime();
+  const stale = staleTicketsByColumn(tickets, statusChangeLog, now, thresholdDays);
+  const result = {} as Record<TicketStatus, ColumnHealth>;
+  for (const status of KANBAN_STATUSES) {
+    const inCol = tickets.filter((t) => t.status === status);
+    const policy = policies.find((p) => p.status === status);
+    const limit = policy?.wipLimit ?? null;
+    const count = inCol.length;
+    const wipPressure = limit && limit > 0 ? Math.min(1, count / limit) : 0;
+    let oldestDays = 0;
+    for (const t of inCol) {
+      const changedAt = latestStatusChange(statusChangeLog, t.id, status);
+      if (changedAt === null) continue;
+      const days = Math.floor((nowMs - changedAt) / MS_PER_DAY_KANBAN);
+      if (days > oldestDays) oldestDays = days;
+    }
+    const blockedCount = inCol.filter((t) => isBlocked(t, tickets).blocked).length;
+    result[status] = {
+      count,
+      wipPressure,
+      staleCount: stale[status].length,
+      oldestDays,
+      blockedCount,
+    };
+  }
+  return result;
+}
+
