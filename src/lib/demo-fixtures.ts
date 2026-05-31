@@ -160,3 +160,154 @@ export const stats = [
     sparkColor: "var(--danger)",
   },
 ];
+
+// ---------------------------------------------------------------------------
+// Reports fixtures (namespaced as reportsFixtures to avoid merge conflicts
+// with the parallel time/customers/team/projects/kanban fixture work).
+// ---------------------------------------------------------------------------
+
+export type ReportsRange = "week" | "month" | "quarter" | "ytd";
+
+export type ReportsStat = {
+  label: string;
+  value: string;
+  unit?: string;
+  delta: { dir: "up" | "dn" | "warn"; text: string };
+  deltaSuffix: string;
+  sparkline: number[];
+  sparkColor: string;
+};
+
+export type ReportsChartPoint = { label: string; revenue: number; hours: number };
+
+export type ReportsProjectBreakdown = {
+  id: string;
+  initials: string;
+  swatch: string;
+  project: string;
+  client: string;
+  hours: string;
+  billable: string;
+  rate: string;
+  revenue: string;
+  margin: string;
+  marginTone: "ok" | "warn" | "danger";
+};
+
+export type ReportsCustomer = {
+  id: string;
+  initials: string;
+  swatch: string;
+  name: string;
+  revenue: string;
+  share: number; // 0..100
+};
+
+export type ReportsInvoice = {
+  id: string;
+  number: string;
+  client: string;
+  amount: string;
+  status: { tone: PillTone; label: string };
+  age: string;
+};
+
+export const reportsFixtures: {
+  stats: ReportsStat[];
+  chart: Record<ReportsRange, ReportsChartPoint[]>;
+  breakdown: ReportsProjectBreakdown[];
+  topCustomers: ReportsCustomer[];
+  recentInvoices: ReportsInvoice[];
+} = {
+  stats: [
+    {
+      label: "Revenue",
+      value: "€186,420",
+      delta: { dir: "up", text: "↑ 14%" },
+      deltaSuffix: "vs prior period",
+      sparkline: [22, 28, 26, 34, 31, 40, 44, 52],
+      sparkColor: "var(--ok)",
+    },
+    {
+      label: "Billable hours",
+      value: "1,284",
+      unit: "h",
+      delta: { dir: "up", text: "↑ 6%" },
+      deltaSuffix: "vs prior period",
+      sparkline: [60, 72, 68, 80, 86, 92, 88, 96],
+      sparkColor: "var(--accent)",
+    },
+    {
+      label: "Utilization",
+      value: "76",
+      unit: "%",
+      delta: { dir: "warn", text: "↘ 2%" },
+      deltaSuffix: "below 78% target",
+      sparkline: [80, 78, 79, 76, 77, 75, 76, 74],
+      sparkColor: "var(--warn)",
+    },
+    {
+      label: "AR aging 30+",
+      value: "€24,800",
+      delta: { dir: "dn", text: "↑ €4.2k" },
+      deltaSuffix: "across 4 invoices",
+      sparkline: [10, 12, 14, 13, 18, 19, 22, 25],
+      sparkColor: "var(--danger)",
+    },
+  ],
+
+  chart: {
+    week: [
+      { label: "Mon", revenue: 6.4, hours: 38 },
+      { label: "Tue", revenue: 8.1, hours: 44 },
+      { label: "Wed", revenue: 7.6, hours: 41 },
+      { label: "Thu", revenue: 9.2, hours: 48 },
+      { label: "Fri", revenue: 10.4, hours: 52 },
+      { label: "Sat", revenue: 2.1, hours: 9 },
+      { label: "Sun", revenue: 1.3, hours: 4 },
+    ],
+    month: [
+      { label: "W1", revenue: 38.2, hours: 268 },
+      { label: "W2", revenue: 44.8, hours: 296 },
+      { label: "W3", revenue: 49.6, hours: 312 },
+      { label: "W4", revenue: 53.8, hours: 322 },
+    ],
+    quarter: [
+      { label: "Mar", revenue: 142.4, hours: 980 },
+      { label: "Apr", revenue: 158.6, hours: 1064 },
+      { label: "May", revenue: 186.4, hours: 1284 },
+    ],
+    ytd: [
+      { label: "Jan", revenue: 118.2, hours: 884 },
+      { label: "Feb", revenue: 124.8, hours: 906 },
+      { label: "Mar", revenue: 142.4, hours: 980 },
+      { label: "Apr", revenue: 158.6, hours: 1064 },
+      { label: "May", revenue: 186.4, hours: 1284 },
+    ],
+  },
+
+  breakdown: [
+    { id: "halsten",   initials: "HB", swatch: "var(--accent)", project: "Halsten rebrand",      client: "Halsten Bicycles", hours: "184", billable: "172", rate: "€140", revenue: "€24,080", margin: "38%", marginTone: "ok" },
+    { id: "nordkraft", initials: "NK", swatch: "var(--ok)",     project: "Q3 campaign launch",   client: "Nordkraft",        hours: "246", billable: "238", rate: "€155", revenue: "€36,890", margin: "31%", marginTone: "ok" },
+    { id: "maeve",     initials: "MC", swatch: "var(--warn)",   project: "Website refresh",      client: "Maeve & Co",       hours: "138", billable: "124", rate: "€130", revenue: "€16,120", margin: "22%", marginTone: "warn" },
+    { id: "tetra",     initials: "TL", swatch: "var(--danger)", project: "Brand guidelines v2",  client: "Tetra Labs",       hours: "212", billable: "168", rate: "€120", revenue: "€20,160", margin: "9%",  marginTone: "danger" },
+    { id: "lumen",     initials: "LH", swatch: "var(--ink-3)",  project: "App store assets",     client: "Lumen Health",     hours: "94",  billable: "88",  rate: "€135", revenue: "€11,880", margin: "26%", marginTone: "ok" },
+    { id: "arvid",     initials: "AR", swatch: "var(--accent)", project: "Retainer — design ops",client: "Arvid & Sons",     hours: "168", billable: "168", rate: "€150", revenue: "€25,200", margin: "42%", marginTone: "ok" },
+  ],
+
+  topCustomers: [
+    { id: "nord", initials: "NK", swatch: "var(--ok)",     name: "Nordkraft",        revenue: "€36,890", share: 100 },
+    { id: "arv",  initials: "AR", swatch: "var(--accent)", name: "Arvid & Sons",     revenue: "€25,200", share: 68 },
+    { id: "hal",  initials: "HB", swatch: "var(--accent)", name: "Halsten Bicycles", revenue: "€24,080", share: 65 },
+    { id: "tet",  initials: "TL", swatch: "var(--danger)", name: "Tetra Labs",       revenue: "€20,160", share: 54 },
+    { id: "mae",  initials: "MC", swatch: "var(--warn)",   name: "Maeve & Co",       revenue: "€16,120", share: 43 },
+  ],
+
+  recentInvoices: [
+    { id: "i1", number: "INV-0248", client: "Nordkraft",        amount: "€12,400", status: { tone: "ok",     label: "Paid"    }, age: "2d ago"  },
+    { id: "i2", number: "INV-0247", client: "Halsten Bicycles", amount: "€8,400",  status: { tone: "ok",     label: "Paid"    }, age: "4d ago"  },
+    { id: "i3", number: "INV-0246", client: "Maeve & Co",       amount: "€5,200",  status: { tone: "warn",   label: "Sent"    }, age: "9d ago"  },
+    { id: "i4", number: "INV-0245", client: "Tetra Labs",       amount: "€7,800",  status: { tone: "danger", label: "Overdue" }, age: "34d ago" },
+    { id: "i5", number: "INV-0244", client: "Lumen Health",     amount: "€4,950",  status: { tone: "hold",   label: "Draft"   }, age: "—"       },
+  ],
+};
