@@ -160,3 +160,110 @@ export const stats = [
     sparkColor: "var(--danger)",
   },
 ];
+
+// ──────────────────────────────────────────────────────────────────────────
+// Time / Customers / Team fixtures (namespaced to avoid merge collisions)
+// ──────────────────────────────────────────────────────────────────────────
+
+export type TimeProjectRow = {
+  id: string;
+  name: string;
+  client: string;
+  swatch: string;
+  initials: string;
+  /** 7 numbers: Mon..Sun hours (0 = empty/subtle) */
+  hours: number[];
+};
+
+export type TimeView = {
+  weekLabel: string;
+  weekNumber: number;
+  weekRange: string;
+  totals: {
+    tracked: string;
+    billable: string;
+    nonBillable: string;
+    overtime: string;
+  };
+  rows: TimeProjectRow[];
+};
+
+export const timeFixtures: { my: TimeView; team: TimeView } = {
+  my: {
+    weekLabel: "W22",
+    weekNumber: 22,
+    weekRange: "May 26 – Jun 1",
+    totals: { tracked: "38.5", billable: "31.0", nonBillable: "7.5", overtime: "0.0" },
+    rows: [
+      { id: "halsten",   name: "Halsten rebrand",      client: "Halsten Bicycles", swatch: "var(--accent)", initials: "HB", hours: [2.5, 3.0, 4.0, 2.0, 1.5, 0, 0] },
+      { id: "nordkraft", name: "Q3 campaign launch",   client: "Nordkraft",        swatch: "var(--ok)",     initials: "NK", hours: [3.0, 2.0, 2.5, 4.0, 3.5, 0, 0] },
+      { id: "maeve",     name: "Website refresh",      client: "Maeve & Co",       swatch: "var(--warn)",   initials: "MC", hours: [1.0, 1.5, 0,   2.0, 1.5, 0, 0] },
+      { id: "internal",  name: "Internal · Ops",       client: "Dönmez Studio",    swatch: "var(--ink-3)",  initials: "OP", hours: [1.0, 0.5, 1.0, 0.5, 0,   0, 0] },
+    ],
+  },
+  team: {
+    weekLabel: "W22",
+    weekNumber: 22,
+    weekRange: "May 26 – Jun 1",
+    totals: { tracked: "284.0", billable: "231.5", nonBillable: "52.5", overtime: "12.5" },
+    rows: [
+      { id: "halsten",   name: "Halsten rebrand",     client: "Halsten Bicycles", swatch: "var(--accent)", initials: "HB", hours: [12, 14, 16, 13, 9,  0, 0] },
+      { id: "nordkraft", name: "Q3 campaign launch",  client: "Nordkraft",        swatch: "var(--ok)",     initials: "NK", hours: [18, 22, 24, 26, 28, 4, 2] },
+      { id: "maeve",     name: "Website refresh",     client: "Maeve & Co",       swatch: "var(--warn)",   initials: "MC", hours: [6,  8,  7,  9,  8,  0, 0] },
+      { id: "tetra",     name: "Brand guidelines v2", client: "Tetra Labs",       swatch: "var(--danger)", initials: "TL", hours: [4,  6,  8,  6,  5,  0, 0] },
+      { id: "internal",  name: "Internal · Ops",      client: "Dönmez Studio",    swatch: "var(--ink-3)",  initials: "OP", hours: [3,  4,  5,  3,  4,  0, 0] },
+    ],
+  },
+};
+
+// Customers ─────────────────────────────────────────────────────────────────
+
+export type CustomerStatus = "active" | "lead" | "churned";
+
+export type CustomerRow = {
+  id: string;
+  name: string;
+  initials: string;
+  swatch: string;
+  industry: string;
+  status: CustomerStatus;
+  openProjects: number;
+  mrr: string;
+  totalRevenue: string;
+  health: { tone: PillTone; label: string };
+  lastContact: string;
+};
+
+export const customerFixtures: CustomerRow[] = [
+  { id: "halsten",   name: "Halsten Bicycles",  initials: "HB", swatch: "var(--accent)", industry: "Consumer goods", status: "active",  openProjects: 2, mrr: "€4,200", totalRevenue: "€86,400",  health: { tone: "ok",      label: "Healthy"    }, lastContact: "2d ago"   },
+  { id: "nordkraft", name: "Nordkraft",         initials: "NK", swatch: "var(--ok)",     industry: "Energy",         status: "active",  openProjects: 3, mrr: "€6,000", totalRevenue: "€142,800", health: { tone: "warn",    label: "At risk"    }, lastContact: "5d ago"   },
+  { id: "maeve",     name: "Maeve & Co",        initials: "MC", swatch: "var(--warn)",   industry: "Hospitality",    status: "active",  openProjects: 1, mrr: "€2,400", totalRevenue: "€38,200",  health: { tone: "ok",      label: "Healthy"    }, lastContact: "1d ago"   },
+  { id: "tetra",     name: "Tetra Labs",        initials: "TL", swatch: "var(--danger)", industry: "Biotech",        status: "active",  openProjects: 1, mrr: "€3,000", totalRevenue: "€61,500",  health: { tone: "danger",  label: "Overdue"    }, lastContact: "3w ago"   },
+  { id: "lumen",     name: "Lumen Health",      initials: "LH", swatch: "var(--ink-3)",  industry: "Healthcare",     status: "lead",    openProjects: 0, mrr: "—",      totalRevenue: "€0",       health: { tone: "neutral", label: "New"        }, lastContact: "6d ago"   },
+  { id: "borea",     name: "Borea Outdoor",     initials: "BO", swatch: "var(--accent)", industry: "Apparel",        status: "lead",    openProjects: 0, mrr: "—",      totalRevenue: "€0",       health: { tone: "accent",  label: "Qualifying" }, lastContact: "yesterday"},
+  { id: "kalmar",    name: "Kalmar Logistics",  initials: "KL", swatch: "var(--ink-3)",  industry: "Logistics",      status: "churned", openProjects: 0, mrr: "€0",     totalRevenue: "€24,300",  health: { tone: "hold",    label: "Churned"    }, lastContact: "4mo ago"  },
+];
+
+// Team ──────────────────────────────────────────────────────────────────────
+
+export type TeamMember = {
+  id: string;
+  name: string;
+  initials: string;
+  swatch: string;
+  role: string;
+  capacity: number;
+  hoursThisWeek: string;
+  activeProjects: string[];
+};
+
+export const teamFixtures: TeamMember[] = [
+  { id: "kaan",   name: "Kaan Dönmez",      initials: "KD", swatch: "var(--accent)", role: "Founder · Strategy", capacity: 72, hoursThisWeek: "29.0", activeProjects: ["Halsten rebrand", "Nordkraft Q3"] },
+  { id: "elin",   name: "Elin Sjögren",     initials: "EL", swatch: "var(--ok)",     role: "Senior Designer",    capacity: 92, hoursThisWeek: "36.5", activeProjects: ["Halsten rebrand", "Maeve & Co", "Tetra v2"] },
+  { id: "jonas",  name: "Jonas Müller",     initials: "JM", swatch: "var(--warn)",   role: "Design Lead",        capacity: 88, hoursThisWeek: "35.0", activeProjects: ["Halsten rebrand", "Nordkraft Q3"] },
+  { id: "sofia",  name: "Sofia Reyes",      initials: "SR", swatch: "var(--danger)", role: "Brand Designer",     capacity: 65, hoursThisWeek: "26.0", activeProjects: ["Tetra v2"] },
+  { id: "marek",  name: "Marek Novak",      initials: "MN", swatch: "var(--accent)", role: "Engineer",           capacity: 80, hoursThisWeek: "32.0", activeProjects: ["Maeve & Co", "App store assets"] },
+  { id: "isabel", name: "Isabel Roque",     initials: "IR", swatch: "var(--ink-3)",  role: "Producer",           capacity: 55, hoursThisWeek: "22.0", activeProjects: ["Nordkraft Q3"] },
+  { id: "tomas",  name: "Tomas Lindqvist",  initials: "TL", swatch: "var(--ok)",     role: "Motion Designer",    capacity: 95, hoursThisWeek: "38.0", activeProjects: ["Nordkraft Q3", "Halsten rebrand"] },
+  { id: "amelie", name: "Amélie Charron",   initials: "AC", swatch: "var(--warn)",   role: "Copywriter",         capacity: 48, hoursThisWeek: "19.0", activeProjects: ["Maeve & Co"] },
+];
