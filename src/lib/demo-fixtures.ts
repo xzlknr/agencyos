@@ -311,3 +311,218 @@ export const reportsFixtures: {
     { id: "i5", number: "INV-0244", client: "Lumen Health",     amount: "€4,950",  status: { tone: "hold",   label: "Draft"   }, age: "—"       },
   ],
 };
+
+// ──────────────────────────────────────────────────────────────────────────
+// Projects view fixtures — extended row (client, team, last activity)
+// ──────────────────────────────────────────────────────────────────────────
+
+export type ProjectKind = "active" | "risk" | "hold" | "archived";
+
+export type ProjectFullRow = ProjectRow & {
+  team: string[];          // teamFixtures ids (when teamFixtures lands in main fixtures file). Falls back to inline.
+  lastActivity: string;
+  kind: ProjectKind;
+};
+
+export type ProjectTeamAvatar = { id: string; initials: string; name: string; swatch: string };
+
+// Inline team roster (kept here so this branch does not depend on parallel branches
+// landing the broader teamFixtures export first).
+export const projectsTeamAvatars: ProjectTeamAvatar[] = [
+  { id: "kaan",   initials: "KD", name: "Kaan Dönmez",    swatch: "var(--accent)" },
+  { id: "elin",   initials: "EL", name: "Elin Sjögren",   swatch: "var(--ok)" },
+  { id: "jonas",  initials: "JM", name: "Jonas Meier",    swatch: "var(--warn)" },
+  { id: "sofia",  initials: "SR", name: "Sofia Reyes",    swatch: "var(--danger)" },
+  { id: "marek",  initials: "MK", name: "Marek Novak",    swatch: "var(--ink-2)" },
+  { id: "isabel", initials: "IL", name: "Isabel Lange",   swatch: "var(--ink-3)" },
+  { id: "tomas",  initials: "TR", name: "Tomas Reinhold", swatch: "var(--accent)" },
+  { id: "amelie", initials: "AC", name: "Amélie Costa",   swatch: "var(--ok)" },
+];
+
+export const projectsFixtures: ProjectFullRow[] = [
+  {
+    id: "halsten",
+    initials: "HB",
+    name: "Halsten rebrand",
+    client: "Halsten Bicycles",
+    swatch: "var(--accent)",
+    status: { tone: "ok", label: "On track" },
+    progress: 64,
+    hours: "42 / 80h",
+    budget: "€16,800",
+    due: "Jun 14",
+    dueTone: "ink-2",
+    team: ["kaan", "elin", "jonas"],
+    lastActivity: "12m ago",
+    kind: "active",
+  },
+  {
+    id: "nordkraft",
+    initials: "NK",
+    name: "Q3 campaign launch",
+    client: "Nordkraft",
+    swatch: "var(--ok)",
+    status: { tone: "warn", label: "At risk" },
+    progress: 82,
+    hours: "118 / 120h",
+    budget: "€24,000",
+    due: "Jun 03",
+    dueTone: "danger",
+    team: ["elin", "sofia", "marek"],
+    lastActivity: "1h ago",
+    kind: "risk",
+  },
+  {
+    id: "maeve",
+    initials: "MC",
+    name: "Website refresh",
+    client: "Maeve & Co",
+    swatch: "var(--warn)",
+    status: { tone: "ok", label: "On track" },
+    progress: 35,
+    hours: "28 / 80h",
+    budget: "€14,400",
+    due: "Jul 02",
+    dueTone: "ink-2",
+    team: ["isabel", "sofia"],
+    lastActivity: "3h ago",
+    kind: "active",
+  },
+  {
+    id: "tetra",
+    initials: "TL",
+    name: "Brand guidelines v2",
+    client: "Tetra Labs",
+    swatch: "var(--danger)",
+    status: { tone: "danger", label: "Overdue" },
+    progress: 96,
+    progressTone: "danger",
+    hours: "76 / 60h",
+    budget: "€12,000",
+    due: "May 28",
+    dueTone: "danger",
+    team: ["jonas", "tomas"],
+    lastActivity: "yesterday",
+    kind: "risk",
+  },
+  {
+    id: "lumen",
+    initials: "LH",
+    name: "App store assets",
+    client: "Lumen Health",
+    swatch: "var(--ink-3)",
+    status: { tone: "hold", label: "On hold" },
+    progress: 20,
+    hours: "8 / 40h",
+    budget: "€8,000",
+    due: "—",
+    dueTone: "ink-3",
+    team: ["amelie"],
+    lastActivity: "2d ago",
+    kind: "hold",
+  },
+  {
+    id: "orbital",
+    initials: "OR",
+    name: "Orbital iOS launch kit",
+    client: "Orbital Robotics",
+    swatch: "var(--accent)",
+    status: { tone: "ok", label: "On track" },
+    progress: 48,
+    hours: "54 / 120h",
+    budget: "€22,500",
+    due: "Aug 11",
+    dueTone: "ink-2",
+    team: ["kaan", "elin", "sofia", "tomas"],
+    lastActivity: "4h ago",
+    kind: "active",
+  },
+  {
+    id: "stellar",
+    initials: "ST",
+    name: "Stellar growth audit",
+    client: "Stellar Logistics",
+    swatch: "var(--ok)",
+    status: { tone: "warn", label: "At risk" },
+    progress: 73,
+    hours: "61 / 70h",
+    budget: "€9,800",
+    due: "Jun 21",
+    dueTone: "danger",
+    team: ["jonas", "amelie"],
+    lastActivity: "30m ago",
+    kind: "risk",
+  },
+  {
+    id: "fjordline",
+    initials: "FJ",
+    name: "Fjordline brand archive",
+    client: "Fjordline AS",
+    swatch: "var(--ink-3)",
+    status: { tone: "hold", label: "Archived" },
+    progress: 100,
+    hours: "92 / 90h",
+    budget: "€18,200",
+    due: "Closed",
+    dueTone: "ink-3",
+    team: ["marek", "isabel"],
+    lastActivity: "Mar 4",
+    kind: "archived",
+  },
+];
+
+// ──────────────────────────────────────────────────────────────────────────
+// Tickets / Kanban fixtures
+// ──────────────────────────────────────────────────────────────────────────
+
+export type KanbanStatus = "backlog" | "next" | "progress" | "review" | "done";
+export type KanbanPriority = "low" | "med" | "high" | "urgent";
+
+export type KanbanCard = {
+  id: string;        // e.g. "TET-218"
+  title: string;
+  project: string;   // short label
+  assignee: string;  // projectsTeamAvatars id
+  priority: KanbanPriority;
+  due: string;
+  status: KanbanStatus;
+};
+
+export const kanbanColumns: { key: KanbanStatus; label: string }[] = [
+  { key: "backlog",  label: "Backlog" },
+  { key: "next",     label: "Up next" },
+  { key: "progress", label: "In progress" },
+  { key: "review",   label: "In review" },
+  { key: "done",     label: "Done" },
+];
+
+export const kanbanPriorityMeta: Record<KanbanPriority, { label: string; color: string }> = {
+  low:    { label: "Low",    color: "var(--ink-3)" },
+  med:    { label: "Medium", color: "var(--accent)" },
+  high:   { label: "High",   color: "var(--warn)" },
+  urgent: { label: "Urgent", color: "var(--danger)" },
+};
+
+export const kanbanFixtures: KanbanCard[] = [
+  { id: "HAL-104", title: "Audit current wordmark scaling",     project: "Halsten",   assignee: "jonas",  priority: "med",    due: "Jun 04", status: "backlog" },
+  { id: "HAL-107", title: "Source archive bicycle photography", project: "Halsten",   assignee: "sofia",  priority: "low",    due: "Jun 09", status: "backlog" },
+  { id: "NRD-052", title: "Translate hero copy to NO/SV",       project: "Nordkraft", assignee: "elin",   priority: "med",    due: "Jun 06", status: "backlog" },
+  { id: "ORB-018", title: "iOS app icon variations v3",         project: "Orbital",   assignee: "tomas",  priority: "low",    due: "Jul 02", status: "backlog" },
+
+  { id: "HAL-112", title: "Hero layout — desktop final pass",   project: "Halsten",   assignee: "jonas",  priority: "high",   due: "Jun 02", status: "next" },
+  { id: "NRD-061", title: "Outdoor campaign sizing matrix",     project: "Nordkraft", assignee: "marek",  priority: "med",    due: "Jun 05", status: "next" },
+  { id: "MAE-033", title: "Replace blog template hero",         project: "Maeve",     assignee: "sofia",  priority: "low",    due: "Jun 12", status: "next" },
+
+  { id: "HAL-118", title: "Color system — accessible pairs",    project: "Halsten",   assignee: "elin",   priority: "high",   due: "Jun 01", status: "progress" },
+  { id: "NRD-064", title: "Print artwork — Oslo billboards",    project: "Nordkraft", assignee: "kaan",   priority: "urgent", due: "May 31", status: "progress" },
+  { id: "ORB-022", title: "Marketing site IA rewrite",          project: "Orbital",   assignee: "tomas",  priority: "med",    due: "Jun 10", status: "progress" },
+  { id: "STL-009", title: "Audit Stellar landing funnels",      project: "Stellar",   assignee: "amelie", priority: "med",    due: "Jun 07", status: "progress" },
+
+  { id: "TET-218", title: "Update master colorways",            project: "Tetra",     assignee: "sofia",  priority: "urgent", due: "May 29", status: "review" },
+  { id: "HAL-121", title: "Typography spec — body & UI",        project: "Halsten",   assignee: "jonas",  priority: "med",    due: "Jun 03", status: "review" },
+  { id: "MAE-036", title: "Footer redesign signoff",            project: "Maeve",     assignee: "isabel", priority: "low",    due: "Jun 08", status: "review" },
+
+  { id: "TET-214", title: "Component library export pipeline",  project: "Tetra",     assignee: "tomas",  priority: "med",    due: "May 24", status: "done" },
+  { id: "HAL-099", title: "Brand audit deck — internal review", project: "Halsten",   assignee: "elin",   priority: "low",    due: "May 22", status: "done" },
+  { id: "NRD-040", title: "Concept sprint summary",             project: "Nordkraft", assignee: "marek",  priority: "med",    due: "May 20", status: "done" },
+];
