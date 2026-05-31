@@ -1,90 +1,120 @@
-@import "tailwindcss";
+/* AgencyOS Design System — Stripe-crisp foundation
+   Source of truth: sketches/003-stripe-crisp/index.html
+   Do NOT add hardcoded hex outside this file. */
 
 :root {
-  --agency-ink: #17201b;
-  --agency-muted: #66736b;
-  --agency-panel: rgba(255, 255, 255, 0.88);
-  --agency-surface: #f5f1e8;
-  --agency-surface-strong: #f8f6ef;
-  --agency-accent: #ff6b35;
-  --agency-lime: #a6ef82;
+  /* Surfaces */
+  --bg: #ffffff;
+  --bg-2: #f6f8fa;
+  --surface: #ffffff;
+
+  /* Borders */
+  --line: #e6e8eb;
+  --line-hi: #d0d5dc;
+
+  /* Ink */
+  --ink: #1a1f36;
+  --ink-2: #4f566b;
+  --ink-3: #8792a2;
+
+  /* Accent */
+  --accent: #635bff;
+  --accent-hover: #7470ff;
+  --accent-bg: #f1eeff;
+
+  /* Semantic */
+  --ok: #1a7f37;
+  --ok-bg: #e7f5ec;
+  --warn: #b25e09;
+  --warn-bg: #fdf2e2;
+  --danger: #c1271e;
+  --danger-bg: #fbeae8;
+  --hold-bg: #eef0f3;
+
+  /* Elevation */
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-accent: 0 1px 0 rgba(99, 91, 255, 0.4);
+
+  /* Radius */
+  --radius: 6px;
+  --radius-card: 8px;
+
+  /* Type scale */
+  --fs-11: 11px;
+  --fs-12: 12px;
+  --fs-13: 13.5px;
+  --fs-14: 14px;
+  --fs-20: 20px;
+  --fs-24: 24px;
+
+  /* Spacing — 4px base */
+  --s-1: 4px;
+  --s-2: 6px;
+  --s-3: 8px;
+  --s-4: 10px;
+  --s-5: 12px;
+  --s-6: 14px;
+  --s-7: 16px;
+  --s-8: 20px;
+  --s-9: 24px;
+  --s-10: 28px;
+  --s-11: 32px;
+
+  /* Fonts (next/font fills these in app layout) */
+  --font-sans: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: var(--font-mono-jetbrains), ui-monospace, SFMono-Regular, "JetBrains Mono", monospace;
 }
 
-html {
-  background: var(--agency-surface);
+[data-theme="dark"] {
+  --bg: #0a0a0b;
+  --bg-2: #141416;
+  --surface: #111113;
+  --line: #1f1f23;
+  --line-hi: #2a2a30;
+  --ink: #e6e6e8;
+  --ink-2: #a4a4ad;
+  --ink-3: #6e6e78;
+  --accent: #635bff;
+  --accent-hover: #7470ff;
+  --accent-bg: #1a1735;
+  --ok: #4ade80;
+  --ok-bg: #0f2418;
+  --warn: #f59e0b;
+  --warn-bg: #2a1d0a;
+  --danger: #f87171;
+  --danger-bg: #2a1310;
+  --hold-bg: #1a1a1f;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 }
 
-body {
-  min-height: 100vh;
-  background:
-    radial-gradient(circle at top left, #dff6e6 0, #f5f1e8 30rem, #f8f7f3 100%);
-  color: var(--agency-ink);
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  background: var(--bg-2);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--fs-13);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-a {
-  color: inherit;
-  text-decoration: none;
-}
+a { color: inherit; text-decoration: none; }
+button { font: inherit; cursor: pointer; }
+input, select, textarea { font: inherit; }
 
-.agency-shell {
-  min-height: 100vh;
-  display: grid;
-  grid-template-columns: 18rem minmax(0, 1fr);
-}
+h1 { font-size: var(--fs-20); font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+h2 { font-size: var(--fs-14); font-weight: 600; color: var(--ink); }
+h3 { font-size: var(--fs-13); font-weight: 600; color: var(--ink); }
 
-.agency-sidebar {
-  background: rgba(255, 255, 255, 0.72);
-  border-right: 1px solid rgba(23, 32, 27, 0.08);
-  backdrop-filter: blur(16px);
+/* Tabular numerals globally for tables + .num utility */
+.num, .mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
 }
+td { font-variant-numeric: tabular-nums; }
 
-.agency-panel {
-  background: var(--agency-panel);
-  border: 1px solid rgba(23, 32, 27, 0.08);
-  box-shadow: 0 14px 34px rgba(23, 32, 27, 0.06);
-}
-
-.agency-stat {
-  background: linear-gradient(135deg, #17201b, #294235);
-  color: white;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 20px 44px rgba(23, 32, 27, 0.12);
-}
-
-.agency-muted {
-  color: var(--agency-muted);
-}
-
-.agency-badge {
-  border-radius: 999px;
-  padding: 0.35rem 0.7rem;
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-}
-
-.agency-badge--green {
-  background: #def7d4;
-  color: #276e32;
-}
-
-.agency-badge--amber {
-  background: #fff1c7;
-  color: #8a5b00;
-}
-
-.agency-badge--blue {
-  background: #dfeeff;
-  color: #245c92;
-}
-
-.agency-badge--neutral {
-  background: #eef3ec;
-  color: #546159;
-}
-
-@media (max-width: 960px) {
-  .agency-shell {
-    grid-template-columns: 1fr;
-  }
-}
+/* Tiny shared utilities */
+.muted { color: var(--ink-3); }
+.ink-2 { color: var(--ink-2); }

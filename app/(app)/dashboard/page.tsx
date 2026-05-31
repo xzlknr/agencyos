@@ -1,120 +1,261 @@
-import { BriefcaseBusiness, CircleDollarSign, TicketCheck, TimerReset } from "lucide-react";
-import { calculateMetrics, initialData } from "@/src/domain";
-import { ShellPage } from "@/src/components/routes/shell-page";
-import { customerName, projectStatusTone } from "@/src/lib/demo-helpers";
+"use client";
+
+import * as React from "react";
+import {
+  Card,
+  DataTable,
+  Pill,
+  ProgressBar,
+  StatRow,
+  Tabs,
+  type Column,
+  type Tab,
+} from "@/src/components/ui";
+import { activity, projects, stats, tasks, type ProjectRow } from "@/src/lib/demo-fixtures";
+
+const dueColor = {
+  ink: "var(--ink)",
+  "ink-2": "var(--ink-2)",
+  "ink-3": "var(--ink-3)",
+  danger: "var(--danger)",
+} as const;
+
+function ProjectCell({ row }: { row: ProjectRow }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      <div
+        style={{
+          width: 24,
+          height: 24,
+          borderRadius: 5,
+          background: row.swatch,
+          display: "grid",
+          placeItems: "center",
+          color: "#fff",
+          fontWeight: 600,
+          fontSize: 11,
+          flexShrink: 0,
+        }}
+      >
+        {row.initials}
+      </div>
+      <div>
+        <div style={{ fontWeight: 600, color: "var(--ink)", fontSize: 13 }}>{row.name}</div>
+        <div style={{ color: "var(--ink-3)", fontSize: 12 }}>{row.client}</div>
+      </div>
+    </div>
+  );
+}
+
+const columns: Column<ProjectRow>[] = [
+  {
+    key: "project",
+    header: "Project",
+    render: (row) => <ProjectCell row={row} />,
+  },
+  {
+    key: "status",
+    header: "Status",
+    render: (row) => <Pill tone={row.status.tone} label={row.status.label} />,
+  },
+  {
+    key: "progress",
+    header: "Progress",
+    render: (row) => <ProgressBar value={row.progress} tone={row.progressTone} />,
+  },
+  { key: "hours", header: "Hours", type: "number", render: (row) => row.hours },
+  { key: "budget", header: "Budget", type: "number", render: (row) => row.budget },
+  {
+    key: "due",
+    header: "Due",
+    type: "number",
+    render: (row) => (
+      <span style={{ color: dueColor[row.dueTone ?? "ink-2"] }}>{row.due}</span>
+    ),
+  },
+];
+
+const tabs: Tab[] = [
+  { key: "all", label: "All", count: 12, tone: "neutral" },
+  { key: "active", label: "Active", count: 9, tone: "neutral" },
+  { key: "risk", label: "At risk", count: 2, tone: "warn" },
+  { key: "hold", label: "On hold", count: 1, tone: "neutral" },
+];
 
 export default function DashboardPage() {
-  const metrics = calculateMetrics(initialData);
-  const spotlightProjects = initialData.projects.slice(0, 3);
-  const urgentTickets = initialData.tickets.filter((ticket) =>
-    ["High", "Urgent"].includes(ticket.priority),
-  );
+  const [tab, setTab] = React.useState("all");
+  const filteredProjects = React.useMemo(() => {
+    if (tab === "all") return projects;
+    if (tab === "active") return projects.filter((p) => p.status.tone === "ok");
+    if (tab === "risk") return projects.filter((p) => p.status.tone === "warn" || p.status.tone === "danger");
+    if (tab === "hold") return projects.filter((p) => p.status.tone === "hold");
+    return projects;
+  }, [tab]);
 
   return (
-    <ShellPage
-      eyebrow="Dashboard"
-      title="Agency operations that connect work, people, and money."
-      description="This App Router shell keeps AgencyOS route-based and ready for real auth, while the current delivery workflow stays grounded in the same prototype data and language."
-      note="The full interactive SPA remains available at /prototype during the migration."
-    >
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {[
-          {
-            icon: BriefcaseBusiness,
-            label: "Active projects",
-            value: String(metrics.activeProjects),
-            detail: `${metrics.atRisk} at risk need attention`,
-          },
-          {
-            icon: TicketCheck,
-            label: "Open tickets",
-            value: String(metrics.openTickets),
-            detail: "Backlog through done stays visible",
-          },
-          {
-            icon: TimerReset,
-            label: "Billable hours",
-            value: `${metrics.billableHours}h`,
-            detail: `${metrics.totalHours}h logged total`,
-          },
-          {
-            icon: CircleDollarSign,
-            label: "Earned revenue",
-            value: `${metrics.revenue.toLocaleString("en-US")} EUR`,
-            detail: `${metrics.utilization}% billable ratio`,
-          },
-        ].map(({ icon: Icon, label, value, detail }) => (
-          <article key={label} className="agency-stat rounded-[1.75rem] p-5">
-            <Icon className="h-5 w-5 text-[#a6ef82]" />
-            <p className="mt-4 text-xs font-black uppercase tracking-[0.16em] text-white/70">
-              {label}
-            </p>
-            <strong className="mt-2 block text-3xl font-black tracking-[-0.06em]">
-              {value}
-            </strong>
-            <p className="mt-2 text-sm text-[#dce8df]">{detail}</p>
-          </article>
-        ))}
-      </section>
+    <div style={{ padding: "24px 28px 48px", maxWidth: 1280 }}>
+      <h1>Dashboard</h1>
+      <div
+        style={{
+          color: "var(--ink-3)",
+          fontSize: 13,
+          marginTop: 2,
+          marginBottom: 22,
+        }}
+      >
+        <span className="num">May 26 – Jun 1</span> · Week <span className="num">22</span>
+      </div>
 
-      <section className="grid gap-4 xl:grid-cols-[1.2fr_0.8fr]">
-        <article className="agency-panel rounded-[1.75rem] p-6">
-          <p className="text-xs font-black uppercase tracking-[0.18em] text-[#738076]">
-            Project cockpit
-          </p>
-          <h2 className="mt-2 text-2xl font-black tracking-[-0.05em] text-[#17201b]">
-            Active projects
-          </h2>
-          <div className="mt-5 grid gap-3">
-            {spotlightProjects.map((project) => (
+      <StatRow items={stats} />
+
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          margin: "24px 0 10px",
+        }}
+      >
+        <h2>Projects</h2>
+        <Tabs tabs={tabs} value={tab} onChange={setTab} />
+      </div>
+
+      <DataTable
+        columns={columns}
+        rows={filteredProjects}
+        rowKey={(r) => r.id}
+        onRowClick={(r) => console.log("open project", r.id)}
+      />
+
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1.5fr 1fr",
+          gap: 16,
+          marginTop: 20,
+        }}
+      >
+        <Card title="Activity">
+          {activity.map((a, i) => (
+            <div
+              key={a.id}
+              style={{
+                display: "flex",
+                gap: 10,
+                padding: "8px 0",
+                borderBottom: i === activity.length - 1 ? "none" : "1px solid var(--line)",
+                fontSize: 13,
+              }}
+            >
               <div
-                key={project.id}
-                className="rounded-[1.25rem] bg-[#f8f6ef] p-4 shadow-[0_10px_24px_rgba(23,32,27,0.04)]"
+                style={{
+                  width: 24,
+                  height: 24,
+                  borderRadius: "50%",
+                  background: "var(--accent-bg)",
+                  color: "var(--accent)",
+                  fontSize: 10,
+                  display: "grid",
+                  placeItems: "center",
+                  flexShrink: 0,
+                  fontWeight: 600,
+                }}
               >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <strong className="block text-lg font-black tracking-[-0.03em]">
-                      {project.name}
-                    </strong>
-                    <p className="mt-1 text-sm text-[#66736b]">
-                      {customerName(project.customerId)} · {project.summary}
-                    </p>
-                  </div>
-                  <span className={`agency-badge ${projectStatusTone(project.status)}`}>
-                    {project.status}
-                  </span>
-                </div>
+                {a.initials}
               </div>
-            ))}
-          </div>
-        </article>
+              <div>
+                <div>
+                  {a.kind === "invoice" ? (
+                    <>
+                      Invoice <strong className="mono">{a.subject}</strong> sent to{" "}
+                      <strong>{a.project}</strong> · <span className="num">{a.amount}</span>
+                    </>
+                  ) : a.kind === "log" ? (
+                    <>
+                      <strong>{a.actor}</strong> logged <span className="num">{a.subject}</span> on{" "}
+                      <strong>{a.project}</strong>
+                    </>
+                  ) : a.kind === "ticket" ? (
+                    <>
+                      <strong>{a.actor}</strong> closed{" "}
+                      <strong className="mono">{a.subject}</strong> · &quot;{a.project}&quot;
+                    </>
+                  ) : (
+                    <>
+                      <strong>{a.actor}</strong> moved <strong>{a.subject}</strong> to Review in{" "}
+                      <strong>{a.project}</strong>
+                    </>
+                  )}
+                </div>
+                <div style={{ color: "var(--ink-3)", fontSize: 12, marginTop: 2 }}>{a.when}</div>
+              </div>
+            </div>
+          ))}
+        </Card>
 
-        <article className="agency-panel rounded-[1.75rem] p-6">
-          <p className="text-xs font-black uppercase tracking-[0.18em] text-[#738076]">
-            Ticket system
-          </p>
-          <h2 className="mt-2 text-2xl font-black tracking-[-0.05em] text-[#17201b]">
-            Priority work
-          </h2>
-          <div className="mt-5 grid gap-3">
-            {urgentTickets.map((ticket) => (
-              <div key={ticket.id} className="rounded-[1.25rem] bg-[#f8f6ef] p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <strong className="block text-base font-black tracking-[-0.03em]">
-                      {ticket.title}
-                    </strong>
-                    <p className="mt-1 text-sm text-[#66736b]">
-                      {ticket.status} · due {ticket.dueDate}
-                    </p>
-                  </div>
-                  <span className="agency-badge agency-badge--amber">{ticket.priority}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </article>
-      </section>
-    </ShellPage>
+        <Card title="Your tasks">
+          {tasks.map((t, i) => (
+            <TaskRow key={t.id} task={t} last={i === tasks.length - 1} />
+          ))}
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function TaskRow({
+  task,
+  last,
+}: {
+  task: (typeof tasks)[number];
+  last: boolean;
+}) {
+  const [done, setDone] = React.useState(!!task.done);
+  const whenStyle: React.CSSProperties =
+    task.tone === "accent"
+      ? { background: "var(--accent-bg)", color: "var(--accent)" }
+      : task.tone === "danger"
+        ? { background: "var(--danger-bg)", color: "var(--danger)" }
+        : { background: "var(--bg-2)", color: "var(--ink-2)" };
+
+  return (
+    <label
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 10,
+        padding: "8px 0",
+        borderBottom: last ? "none" : "1px solid var(--line)",
+        fontSize: 13,
+        cursor: "pointer",
+      }}
+    >
+      <input
+        type="checkbox"
+        checked={done}
+        onChange={(e) => setDone(e.target.checked)}
+        style={{ accentColor: "var(--accent)", width: 14, height: 14 }}
+      />
+      <span
+        style={{
+          color: done ? "var(--ink-3)" : "var(--ink)",
+          textDecoration: done ? "line-through" : "none",
+        }}
+      >
+        {task.label}
+      </span>
+      <span
+        style={{
+          marginLeft: "auto",
+          fontSize: 11,
+          fontWeight: 600,
+          padding: "1px 6px",
+          borderRadius: 4,
+          ...whenStyle,
+        }}
+      >
+        {task.when}
+      </span>
+    </label>
   );
 }
