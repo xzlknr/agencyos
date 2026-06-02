@@ -525,6 +525,8 @@ export const kanbanFixtures: KanbanCard[] = [
   { id: "TET-214", title: "Component library export pipeline",  project: "Tetra",     assignee: "tomas",  priority: "med",    due: "May 24", status: "done" },
   { id: "HAL-099", title: "Brand audit deck — internal review", project: "Halsten",   assignee: "elin",   priority: "low",    due: "May 22", status: "done" },
   { id: "NRD-040", title: "Concept sprint summary",             project: "Nordkraft", assignee: "marek",  priority: "med",    due: "May 20", status: "done" },
+];
+
 // ──────────────────────────────────────────────────────────────────────────
 // Time / Customers / Team fixtures (namespaced to avoid merge collisions)
 // ──────────────────────────────────────────────────────────────────────────
