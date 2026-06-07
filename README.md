@@ -122,18 +122,15 @@ The full legacy prototype remains available at `/prototype` during the migration
 
 ## Local database foundation
 
-Loop 1 includes a Postgres Docker Compose service and Prisma foundation. The current Vite prototype does not require the database yet, but the next migration work will.
+SQLite is the default local database path, so first-time contributors do not need Docker for the normal setup. Use the Postgres Docker Compose path only when you are working on Postgres-specific migration or deployment behavior.
 
 ```bash
 cp .env.example .env
-docker compose up -d postgres
-npm run db:validate
-npm run db:generate
 npm run db:push
 npm run db:seed
 ```
 
-See [local database setup](docs/local-database.md).
+See [local database setup](docs/local-database.md) for the optional Postgres workflow.
 
 ## Quality gates
 
