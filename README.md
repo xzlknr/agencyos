@@ -62,7 +62,7 @@ AgencyOS already includes a real agency workflow prototype:
 - **Tickets** — assignable tickets with status, priority, estimate, due date, and description.
 - **Board** — Backlog → Todo → In progress → Review → Done.
 - **Time** — manual billable/internal time logging against projects and optional tickets.
-- **Reports** — project hours, billable hours, earned revenue, and CSV export of the currently filtered time entries for spreadsheet-friendly client and delivery review.
+- **Reports** — project hours, billable hours, earned revenue, and CSV export of the currently filtered time entries. The export follows the active report filters so teams can hand off scoped delivery data for client review, spreadsheet cleanup, and ops follow-up without changing the underlying log.
 - **Customers** — client accounts connected to delivery.
 - **Team** — colleagues, capacity, rates, open tickets, and logged time.
 - **Persistence today** — `localStorage` for the prototype.
