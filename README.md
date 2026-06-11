@@ -120,9 +120,16 @@ Then open [http://localhost:3000](http://localhost:3000).
 
 The full legacy prototype remains available at `/prototype` during the migration. If you need to run the old Vite entry directly, use `npm run dev:prototype`.
 
-## Local database foundation
+## Local setup
 
-Loop 1 includes a Postgres Docker Compose service and Prisma foundation. The current Vite prototype does not require the database yet, but the next migration work will.
+```bash
+npm install
+npm run dev
+```
+
+## Local database foundation (optional)
+
+Loop 1 includes a Postgres Docker Compose service and Prisma foundation. The current Vite prototype does not require the database, but if you want to run the full stack locally:
 
 ```bash
 cp .env.example .env
@@ -133,7 +140,7 @@ npm run db:push
 npm run db:seed
 ```
 
-See [local database setup](docs/local-database.md).
+See [local database setup](docs/local-database.md) for more details.
 
 ## Quality gates
 
