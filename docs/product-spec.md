@@ -43,7 +43,8 @@ The previous Workflow tab is removed from the product UI. Development workflow r
 
 4. **Reporting workflow**
    - Show total time, billable time, project revenue, and per-project breakdown.
-   - Export time report as CSV.
+   - Export the currently filtered time entries as CSV.
+   - Keep the CSV wording aligned with the report filters so agencies can share the exact scoped dataset they are reviewing with clients or spreadsheets.
 
 5. **Team/customer workflow**
    - Customers own projects.
@@ -56,7 +57,7 @@ The previous Workflow tab is removed from the product UI. Development workflow r
 - Tickets can be moved between statuses.
 - Time can be logged against a project and optionally a ticket.
 - Reports derive from saved time entries, not static numbers.
-- CSV export works for time entries.
+- CSV export works for the currently filtered report time entries.
 - Data persists locally in the browser for the prototype.
 
 ## Open-source architecture direction
